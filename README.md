@@ -15,7 +15,7 @@ Currently maintained versions:
 | Spring Boot 2.x | Spring Boot 3.x | Spring Boot 4.1 | Spring Boot 4.2 |
 | Jetty 9.x, 10.x | Jetty 11.x, 12.x | Jetty 12.x | Jetty 12.x |
 | Tomcat 8.x, 9.x | Tomcat 10.x, 11.x | Tomcat 11.x | Tomcat 11.x |
-|[3.1.x](https://github.com/sitemesh/sitemesh3/tree/3.1.x)|[3.2.x](https://github.com/sitemesh/sitemesh3/tree/3.2.x)|[3.3.0](https://github.com/sitemesh/sitemesh3/tree/3.3.0)| [Master Branch](https://github.com/sitemesh/sitemesh3)|
+|[3.1.x](https://github.com/sitemesh/sitemesh3/tree/3.1.x)|[3.2.x](https://github.com/sitemesh/sitemesh3/tree/3.2.x)|[3.3.x](https://github.com/sitemesh/sitemesh3/tree/3.3.x)| [Master Branch](https://github.com/sitemesh/sitemesh3)|
 |[Java Docs](https://sitemesh.github.io/sitemesh3/javadoc/3.1.x/)||||
 | [Download 3.1.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.1.1) | [Download 3.2.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.2.1)| [Download 3.3.0](https://github.com/sitemesh/sitemesh3/releases/tag/3.3.0)| [3.4.x Snapshots](https://central.sonatype.com/repository/maven-snapshots/org/sitemesh/)|
 
