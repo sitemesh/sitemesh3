@@ -196,13 +196,37 @@ public class SiteMeshReactiveViewResolverTest {
 
     @Test
     public void refusesStaticDecoratorPathsThatLeaveTheLocation() {
-        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
-        try {
-            view.render(model("decorator", "/../templates/hello.ftl"), MediaType.TEXT_HTML, exchange()).block();
-            fail("expected a path with .. to be refused");
-        } catch (RuntimeException e) {
-            assertTrue(String.valueOf(e), hasCause(e, FileNotFoundException.class));
+        for (String path : List.of("/../templates/hello.ftl", "/decorators/../../templates/hello.ftl",
+                "/%2e%2e/templates/hello.ftl", "/..%2ftemplates/hello.ftl", "/..\\templates\\hello.ftl",
+                "/file:/tmp/page.html", "//tmp/page.html", "/")) {
+            View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+            try {
+                view.render(model("decorator", path), MediaType.TEXT_HTML, exchange()).block();
+                fail("expected " + path + " to be refused");
+            } catch (RuntimeException e) {
+                assertTrue(path + ": " + e, hasCause(e, FileNotFoundException.class));
+            }
         }
+    }
+
+    @Test
+    public void refusesDecoratorNamesThatAreNotPlainViewNames() {
+        for (String name : List.of("redirect:/elsewhere", "decorators/layout :: main", "__${x}__")) {
+            View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+            try {
+                view.render(model("decorator", name), MediaType.TEXT_HTML, exchange()).block();
+                fail("expected " + name + " to be refused");
+            } catch (RuntimeException e) {
+                assertTrue(name + ": " + e, hasCause(e, FileNotFoundException.class));
+            }
+        }
+    }
+
+    @Test
+    public void readsStaticDecoratorsInSubdirectoriesWithRedundantSlashes() {
+        String body = render(resolver, "hello", model("decorator", "/decorators//static.html"));
+
+        assertTrue(body, body.contains("<title>Static: Hello Ann</title>"));
     }
 
     @Test

@@ -26,10 +26,12 @@ import java.util.Map;
 import org.sitemesh.BaseSiteMeshContext;
 import org.sitemesh.RequestAttributeSource;
 import org.sitemesh.SiteMeshContext;
+import org.sitemesh.config.DecoratorViewNames;
 import org.sitemesh.content.Content;
 import org.sitemesh.content.ContentProcessor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.web.reactive.resource.ResourceHandlerUtils;
 import org.springframework.web.reactive.result.view.View;
 import org.springframework.web.reactive.result.view.ViewResolver;
 import org.springframework.web.server.ServerWebExchange;
@@ -163,13 +165,19 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
      * @throws IOException if no static location holds the file, or it cannot be read
      */
     protected String readStaticDecorator(String path) throws IOException {
-        String relative = path.substring(1);
-        if (relative.isEmpty() || hasParentSegment(relative)) {
+        // Apply the checks Spring's own static resource handling applies: no
+        // "..", no URL-like or encoded paths, and the resolved file must still be
+        // under its location (which also catches symbolic links out of it).
+        String relative = ResourceHandlerUtils.normalizeInputPath(path.substring(1));
+        if (relative.isEmpty() || relative.indexOf('%') >= 0
+                || ResourceHandlerUtils.shouldIgnoreInputPath(relative)
+                || ResourceHandlerUtils.isInvalidPath(relative)) {
             throw new FileNotFoundException("Not a valid SiteMesh decorator path: " + path);
         }
         for (Resource location : staticLocations) {
-            Resource resource = location.createRelative(relative);
-            if (resource.exists() && resource.isReadable()) {
+            Resource resource = ResourceHandlerUtils.createRelativeResource(location, relative);
+            if (resource.exists() && resource.isReadable()
+                    && ResourceHandlerUtils.isResourceUnderLocation(location, resource)) {
                 return resource.getContentAsString(charset);
             }
         }
@@ -184,24 +192,24 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
      * @throws IOException if no view resolves for the name
      */
     protected String renderDecoratorView(String viewName) throws IOException {
+        // Resolve only plain view names: no resolver prefixes
+        // (redirect:, forward:) and template expressions.
+        if (!DecoratorViewNames.isSafe(viewName)) {
+            throw new FileNotFoundException("Refusing SiteMesh decorator name '" + viewName
+                    + "': not a plain view name");
+        }
         Locale locale = exchange.getLocaleContext().getLocale();
         View view = viewResolver.resolveViewName(viewName, locale != null ? locale : Locale.getDefault()).block();
         if (view == null) {
             throw new FileNotFoundException("No view found for SiteMesh decorator '" + viewName + "'");
         }
+        if (view.isRedirectView()) {
+            throw new FileNotFoundException("SiteMesh decorator '" + viewName + "' resolved to a redirect");
+        }
         CapturingServerHttpResponse capture = new CapturingServerHttpResponse(exchange.getResponse(), getSizeHint());
         ServerWebExchange decoratorExchange = exchange.mutate().response(capture).build();
         view.render(model, contentType, decoratorExchange).block();
         return new String(capture.getBody(), charset);
-    }
-
-    private static boolean hasParentSegment(String path) {
-        for (String segment : path.replace('\\', '/').split("/")) {
-            if (segment.equals("..")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static void restore(Map<String, Object> attributes, String key, Object previous) {
