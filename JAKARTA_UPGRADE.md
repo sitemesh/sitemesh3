@@ -236,6 +236,7 @@ When testing Jakarta EE 10 compatibility:
 |-----------------|------|-------------|-------|--------|-------------|
 | 3.1.x | 8+ | 3.0-4.0.1 | 9.x, 10.x | 8.x, 9.x | 2.x |
 | 3.2.x | 17+ | 5.0-6.0 (Jakarta EE 9/10) | 11.x, 12.x | 10.x, 11.x | 3.x |
-| 3.3.x | 17+ | 6.1 (Jakarta EE 11) | 12.x | 11.x | 4.x* |
+| 3.3.x | 17+ | 6.1 (Jakarta EE 11) | 12.x | 11.x | 4.1* |
+| 3.4.x | 17+ | 6.1 (Jakarta EE 11) | 12.x | 11.x | 4.2* |
 
 *Spring Boot 4.x with Tomcat 11 requires `alwaysInclude=true` on `InternalResourceViewResolver` for JSP support. See "Issues with Spring Boot + Tomcat 11" section above.
