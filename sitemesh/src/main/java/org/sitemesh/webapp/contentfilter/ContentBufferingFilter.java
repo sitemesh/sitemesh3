@@ -110,11 +110,9 @@ public abstract class ContentBufferingFilter implements Filter {
             throws IOException, ServletException;
 
     private FilterConfig filterConfig;
-    private ContainerTweaks containerTweaks;
 
     public void init(FilterConfig filterConfig) throws ServletException {
         this.filterConfig = filterConfig;
-        this.containerTweaks = initContainerTweaks();
 
         logger.info("SiteMesh %s initialized with filter name '%s'".formatted(
                 siteMeshVersion(), filterConfig.getFilterName()));
@@ -145,18 +143,6 @@ public abstract class ContentBufferingFilter implements Filter {
 
     public void destroy() {
         filterConfig = null;
-        containerTweaks = null;
-    }
-
-    /**
-     * Determine the {@link ContainerTweaks} to use for the current Servlet container.
-     * Override to supply container-specific tweaks.
-     *
-     * @return The container tweaks (defaults to the no-op {@link ContainerTweaks}).
-     */
-    protected ContainerTweaks initContainerTweaks() {
-        // TODO: Use correct implementation based on container.
-        return new ContainerTweaks();
     }
 
     /**
@@ -165,13 +151,6 @@ public abstract class ContentBufferingFilter implements Filter {
      */
     protected FilterConfig getFilterConfig() {
         return filterConfig;
-    }
-
-    /**
-     * @return The container tweaks created by {@link #initContainerTweaks()}.
-     */
-    protected ContainerTweaks getContainerTweaks() {
-        return containerTweaks;
     }
 
     public void doFilter(final ServletRequest servletRequest, final ServletResponse servletResponse, final FilterChain filterChain)
@@ -185,7 +164,6 @@ public abstract class ContentBufferingFilter implements Filter {
 
         final HttpServletRequest request = (HttpServletRequest) servletRequest;
         final HttpServletResponse response = (HttpServletResponse) servletResponse;
-        ServletContext servletContext = filterConfig.getServletContext();
 
         if (!selector.shouldBufferForRequest(request)) {
             // Optimization: If the content doesn't need to be buffered,
@@ -194,31 +172,8 @@ public abstract class ContentBufferingFilter implements Filter {
             return;
         }
 
-        if (containerTweaks.shouldAutoCreateSession()) {
-            // Some containers (such as Tomcat 4) will not allow sessions
-            // to be created in the decorator. (i.e after the
-            // response has been committed).
-            request.getSession(true);
-        }
-
-        try {
-
-            // The main work.
-            bufferAndPostProcess(filterChain, request, response, selector);
-
-        } catch (IllegalStateException e) {
-            // Some containers (such as WebLogic) throw an IllegalStateException when an error page is served.
-            // It may be ok to ignore this. However, for safety it is propagated if possible.
-            if (!containerTweaks.shouldIgnoreIllegalStateExceptionOnErrorPage()) {
-                throw e;
-            }
-        } catch (RuntimeException e) {
-            if (containerTweaks.shouldLogUnhandledExceptions()) {
-                // Some containers (such as Tomcat 4) swallow RuntimeExceptions in filters.
-                servletContext.log("Unhandled exception occurred whilst decorating page", e);
-            }
-            throw e;
-        }
+        // The main work.
+        bufferAndPostProcess(filterChain, request, response, selector);
     }
 
     /**
