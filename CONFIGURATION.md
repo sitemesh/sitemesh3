@@ -52,6 +52,7 @@ sitemesh:
     default: default.html         # decorator applied to /* when set
     attribute:                    # request attribute to select decorators (switches to RequestAttributeDecoratorSelector)
     tagRuleBundles:               # extra TagRuleBundle classes, comma separated
+    clearTagRuleBundles: false    # true drops the default bundles, leaving only tagRuleBundles (since 3.4.0)
     exclusions: /assets/*         # paths never decorated (filter integration only)
     mappings:
       - path: /admin/*

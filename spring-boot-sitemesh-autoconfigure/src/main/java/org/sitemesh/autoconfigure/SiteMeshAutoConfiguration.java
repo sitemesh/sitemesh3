@@ -128,6 +128,9 @@ public class SiteMeshAutoConfiguration {
                 builder.addExcludedPath(exclusion);
             }
         }
+        if (decorator.isClearTagRuleBundles()) {
+            builder.clearTagRuleBundles();
+        }
         for (TagRuleBundle bundle : factory.createCustomTagRuleBundles()) {
             builder.addTagRuleBundle(bundle);
         }

@@ -96,6 +96,40 @@ public class DecoratorComponentsFactoryTest extends TestCase {
                 .run(context -> assertNull(context.getStartupFailure()));
     }
 
+    public void testContentProcessorUsesTheDefaultBundlesPlusTheListedOnes() throws Exception {
+        org.sitemesh.content.Content content = process("<html><head><title>T</title></head>"
+                + "<body><content tag=\"side\">S</content>B</body></html>");
+
+        assertEquals("T", content.getExtractedProperties().getChild("title").getValue());
+        // Sm2TagRuleBundle is one of the view-resolver integration's defaults.
+        assertEquals("S", content.getExtractedProperties().getChild("page").getChild("side").getValue());
+    }
+
+    public void testClearTagRuleBundlesKeepsOnlyTheListedBundles() throws Exception {
+        decorator.setClearTagRuleBundles(true);
+        decorator.setTagRuleBundles(List.of("org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle"));
+
+        org.sitemesh.content.Content content = process("<html><head><title>T</title></head>"
+                + "<body><content tag=\"side\">S</content>B</body></html>");
+
+        assertEquals("T", content.getExtractedProperties().getChild("title").getValue());
+        assertFalse(content.getExtractedProperties().getChild("page").getChild("side").hasValue());
+    }
+
+    public void testFilterIntegrationHonoursClearTagRuleBundles() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(SiteMeshAutoConfiguration.class))
+                .withPropertyValues("sitemesh.integration=filter",
+                        "sitemesh.decorator.clear-tag-rule-bundles=true",
+                        "sitemesh.decorator.tag-rule-bundles=org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle")
+                .run(context -> assertNull(context.getStartupFailure()));
+    }
+
+    private org.sitemesh.content.Content process(String html) throws Exception {
+        return new DecoratorComponentsFactory(decorator).buildContentProcessor()
+                .build(java.nio.CharBuffer.wrap(html), null);
+    }
+
     private void assertDecorators(MetaTagBasedDecoratorSelector<?> selector, String path, String... expected) {
         String[] actual = selector.getPathMapper().get(path);
         assertNotNull("no decorators mapped for " + path, actual);

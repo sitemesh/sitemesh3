@@ -106,9 +106,11 @@ class DecoratorComponentsFactory {
      */
     ContentProcessor buildContentProcessor() {
         List<TagRuleBundle> bundles = new ArrayList<>();
-        bundles.add(new CoreHtmlTagRuleBundle());
-        bundles.add(new DecoratorTagRuleBundle());
-        bundles.add(new Sm2TagRuleBundle());
+        if (!decorator.isClearTagRuleBundles()) {
+            bundles.add(new CoreHtmlTagRuleBundle());
+            bundles.add(new DecoratorTagRuleBundle());
+            bundles.add(new Sm2TagRuleBundle());
+        }
         bundles.addAll(createCustomTagRuleBundles());
         return new TagBasedContentProcessor(bundles.toArray(new TagRuleBundle[0]));
     }

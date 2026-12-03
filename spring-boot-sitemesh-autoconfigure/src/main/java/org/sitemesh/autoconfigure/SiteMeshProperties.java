@@ -204,6 +204,14 @@ public class SiteMeshProperties {
         private List<String> tagRuleBundles = new ArrayList<>();
 
         /**
+         * Whether to drop the default tag rule bundles, leaving only those
+         * listed in tagRuleBundles. The defaults are what parse pages into
+         * title, head and body and process sitemesh:write in decorators, so
+         * the listed bundles must cover whatever the decorators read.
+         */
+        private boolean clearTagRuleBundles;
+
+        /**
          * Paths that are never decorated (e.g. "/assets/*"). Applies to the
          * filter integration only: the view-resolver integration decides
          * decoration per resolved view and has no path-exclusion concept.
@@ -320,6 +328,26 @@ public class SiteMeshProperties {
          */
         public void setTagRuleBundles(List<String> tagRuleBundles) {
             this.tagRuleBundles = tagRuleBundles;
+        }
+
+        /**
+         * Whether the default tag rule bundles are dropped, leaving only
+         * {@link #getTagRuleBundles()}.
+         *
+         * @return {@code true} to drop the defaults; {@code false} by default
+         */
+        public boolean isClearTagRuleBundles() {
+            return clearTagRuleBundles;
+        }
+
+        /**
+         * Sets whether the default tag rule bundles are dropped, leaving only
+         * {@link #getTagRuleBundles()}.
+         *
+         * @param clearTagRuleBundles {@code true} to drop the defaults
+         */
+        public void setClearTagRuleBundles(boolean clearTagRuleBundles) {
+            this.clearTagRuleBundles = clearTagRuleBundles;
         }
 
         /**
