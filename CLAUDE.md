@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository Scope
 
-This is the **3.3.x / master** branch of SiteMesh 3. It targets **Java 17+**, **Jakarta EE 11 (Servlet 6.1)**, **Jetty 12**, **Tomcat 11**, and **Spring Boot 4.x**. The 3.1.x (Servlet 3–4, Java 8) and 3.2.x (Jakarta EE 9/10) lines live on separate branches — do not backport API changes to them from here without checking the compatibility matrix in `README.md`.
+This is the **3.3.x** maintenance branch of SiteMesh 3 (master carries 3.4.x). It targets **Java 17+**, **Jakarta EE 11 (Servlet 6.1)**, **Jetty 12**, **Tomcat 11**, and **Spring Boot 4.1**. The 3.1.x (Servlet 3–4, Java 8) and 3.2.x (Jakarta EE 9/10) lines live on separate branches — do not backport API changes to them from here without checking the compatibility matrix in `README.md`.
 
 ## Build & Test
 
