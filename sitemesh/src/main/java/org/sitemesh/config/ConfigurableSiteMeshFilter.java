@@ -40,7 +40,10 @@ import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
@@ -151,7 +154,10 @@ import java.util.logging.Logger;
  *
  * <p><b><code>autoReload</code></b> (optional): Whether to reload the XML config file when it
  * changes: <code>true</code>, <code>yes</code> or <code>1</code>, or <code>false</code>.
- * Defaults to <code>true</code>. The file is checked at most once a second.</p>
+ * Defaults to <code>true</code>. A background daemon thread checks the file once a second and,
+ * when it has changed, rebuilds the filter; requests keep using the current filter meanwhile.
+ * If the new configuration fails to load, the error is logged and the current filter stays in
+ * place. The thread is stopped by {@link #destroy()}.</p>
  *
  * <p>Where a <i>name</i> is used, this means the fully qualified class name, which must
  * have a default constructor.</p>
@@ -178,7 +184,9 @@ public class ConfigurableSiteMeshFilter implements Filter {
     // Modifications of these should be synchronized on configLock (below).
     private volatile Filter filter;
     private volatile long timestampOfXmlFileAtLastLoad;
-    private volatile long lastReloadCheck; // System.nanoTime()
+
+    // Checks the config file for changes in the background when autoReload is on; null otherwise.
+    private ScheduledExecutorService reloadChecker;
 
     // See above.
     private final Object configLock = new Object();
@@ -195,7 +203,7 @@ public class ConfigurableSiteMeshFilter implements Filter {
     /** Whether auto reloading is enabled if the {@link #AUTO_RELOAD_PARAM} init-param is not set. */
     public static final boolean AUTO_RELOAD_DEFAULT = true;
 
-    /** Default minimum time between checks for a changed config file, in milliseconds. */
+    /** Default time between checks for a changed config file, in milliseconds. */
     public static final long AUTO_RELOAD_CHECK_INTERVAL_DEFAULT = 1000;
 
     public void init(FilterConfig filterConfig) throws ServletException {
@@ -207,7 +215,9 @@ public class ConfigurableSiteMeshFilter implements Filter {
         synchronized (configLock) {
             deployNewFilter(setup());
         }
-        lastReloadCheck = System.nanoTime();
+        if (autoReload) {
+            startReloadChecker();
+        }
 
         initialized = true;
     }
@@ -216,15 +226,72 @@ public class ConfigurableSiteMeshFilter implements Filter {
         if (!initialized) {
             throw new ServletException(getClass().getName() + ".init(FilterConfig) was not called");
         }
-        reloadIfNecessary();
         filter.doFilter(servletRequest, servletResponse, filterChain);
     }
 
     public void destroy() {
+        stopReloadChecker();
         synchronized (configLock) {
             if (filter != null) {
                 filter.destroy();
             }
+        }
+    }
+
+    /**
+     * Start the daemon thread that runs {@link #reloadIfNecessary()} every
+     * {@link #getAutoReloadCheckInterval()} milliseconds.
+     */
+    private void startReloadChecker() {
+        // The thread runs setup(), which may load classes and resources through the context
+        // class loader, so give it the one init() ran with, as a request thread would have had.
+        // The thread ends in destroy(), so it holds on to that class loader no longer than the
+        // filter itself does.
+        final ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        String filterName = filterConfig.getFilterName();
+        final String threadName = "sitemesh-config-reload" + (filterName == null ? "" : "-" + filterName);
+        reloadChecker = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, threadName);
+            thread.setDaemon(true);
+            thread.setContextClassLoader(contextClassLoader);
+            return thread;
+        });
+        long interval = Math.max(1, getAutoReloadCheckInterval());
+        reloadChecker.scheduleWithFixedDelay(this::checkForReload, interval, interval, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Run by the reload checker. Never throws: an exception would cancel all further checks.
+     */
+    private void checkForReload() {
+        try {
+            reloadIfNecessary();
+        } catch (Exception | LinkageError e) {
+            logger.log(Level.SEVERE, "Could not reload the SiteMesh configuration; still using the"
+                    + " previous one. Fix the config file to trigger another reload.", e);
+        }
+    }
+
+    /**
+     * Stop the reload checker, waiting briefly for a reload in progress to finish, so that no
+     * thread of the web application outlives it.
+     */
+    private void stopReloadChecker() {
+        ScheduledExecutorService checker = reloadChecker;
+        if (checker == null) {
+            return;
+        }
+        reloadChecker = null;
+        // shutdown() cancels the periodic check but lets a reload in progress finish.
+        checker.shutdown();
+        try {
+            if (!checker.awaitTermination(10, TimeUnit.SECONDS)) {
+                checker.shutdownNow();
+                logger.warning("SiteMesh config reload thread did not finish within 10 seconds; interrupted it");
+            }
+        } catch (InterruptedException e) {
+            checker.shutdownNow();
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -303,8 +370,9 @@ public class ConfigurableSiteMeshFilter implements Filter {
     }
 
     /**
-     * Minimum time between checks for a changed config file when auto reloading is enabled.
-     * Override to change it; 0 checks on every request.
+     * Time between checks for a changed config file when auto reloading is enabled. The checks
+     * run on a background thread, not on request threads. Override to change it; it is read
+     * once, by {@link #init(FilterConfig)}, and values below 1 are treated as 1.
      *
      * @return the interval in milliseconds (defaults to {@link #AUTO_RELOAD_CHECK_INTERVAL_DEFAULT}).
      */
@@ -434,20 +502,17 @@ public class ConfigurableSiteMeshFilter implements Filter {
      * Rebuild and redeploy the underlying filter if auto reloading is enabled and the
      * config file has changed.
      *
+     * <p>When auto reloading is enabled, a background thread calls this every
+     * {@link #getAutoReloadCheckInterval()} milliseconds; requests do not. It can also be
+     * called directly, e.g. to pick up a change straight away. If the new configuration
+     * fails to load, the deployed filter is kept.</p>
+     *
      * @throws ServletException if the new configuration cannot be loaded.
      */
     protected void reloadIfNecessary() throws ServletException {
-        // TODO: Periodically check in background, instead of blocking request threads.
         if (!autoReload) {
             return;
         }
-        // Check the file's timestamp (a stat() call) at most once per interval, not per request.
-        long now = System.nanoTime();
-        if (now - lastReloadCheck < TimeUnit.MILLISECONDS.toNanos(getAutoReloadCheckInterval())) {
-            return;
-        }
-        lastReloadCheck = now;
-
         if (reloadRequired()) {
             synchronized (configLock) { // Double check lock for performance (works in JDK5+, with volatile items).
                 if (reloadRequired()) {

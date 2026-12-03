@@ -118,6 +118,13 @@ public class WebEnvironment {
         status = resp.getStatus();
     }
 
+    /**
+     * Stop the server, destroying its filters and servlets.
+     */
+    public void stop() throws Exception {
+        connector.getServer().stop();
+    }
+
     private void addHeader(StringBuilder out, String name, String value) {
         out.append(name).append(": ").append(value).append("\r\n"); // TODO: escape values.
     }
