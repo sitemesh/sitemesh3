@@ -65,6 +65,16 @@ dependencies {
 </dependencies>
 ```
 
+For a Spring WebFlux application, use the WebFlux starter instead (new in 3.4.0, available from the [snapshot repository](#snapshots) until 3.4.0 is released). It decorates Thymeleaf and FreeMarker views on Netty, with the same `sitemesh.*` properties; see [CONFIGURATION.md](CONFIGURATION.md#spring-webflux) and the `examples/webflux` application:
+
+```gradle
+dependencies {
+    implementation 'org.sitemesh:spring-boot-starter-sitemesh-webflux:3.4.0'
+}
+```
+
+Both starters are thin: the auto-configuration itself lives in `spring-boot-sitemesh-autoconfigure`, and the view integrations in `spring-webmvc-sitemesh` and `spring-webflux-sitemesh`, which also work without Spring Boot.
+
 ### Snapshots:
 If you would like to use the latest features, you can use the latest build from our [snapshot repository](https://central.sonatype.com/repository/maven-snapshots/org/sitemesh/):
 
@@ -142,7 +152,7 @@ Want to configure purely through Java code, through XML, through Spring, or even
 
 ### Spring Boot AutoConfiguration Starter
 
-Use the Spring Boot Starter and be up and running in seconds. As of 3.3.0 the starter integrates with Spring MVC at the `ViewResolver` level by default — decoration happens inside view rendering, avoiding the response-buffering pitfalls of servlet-filter decoration on Tomcat 11+ (and making it work with frameworks like Grails). The classic servlet-filter integration — which also decorates static `.html` files and non-MVC content — remains available via `sitemesh.integration=filter`. See `CONFIGURATION.md`.
+Use the Spring Boot Starter and be up and running in seconds. As of 3.3.0 the starter integrates with Spring MVC at the `ViewResolver` level by default — decoration happens inside view rendering, avoiding the response-buffering pitfalls of servlet-filter decoration on Tomcat 11+ (and making it work with frameworks like Grails). The classic servlet-filter integration — which also decorates static `.html` files and non-MVC content — remains available via `sitemesh.integration=filter`. See `CONFIGURATION.md`. Since 3.4.0, `spring-boot-starter-sitemesh-webflux` does the same for Spring WebFlux applications.
 
 ### Offline Site Generation
 

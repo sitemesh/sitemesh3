@@ -6,7 +6,7 @@
 # handling changes; CI runs it too.
 #
 # Usage:   examples/smoke-test.sh [example...]
-#          examples: hellowebapp springboot struts javalin micronaut (default: all)
+#          examples: hellowebapp springboot webflux struts javalin micronaut (default: all)
 # Needs:   bash, curl, lsof. Micronaut needs a JDK 25 toolchain (Gradle provisions one).
 # Logs:    build/smoke-test/<run>.log
 #
@@ -87,7 +87,8 @@ check() {
     local path=$1 status=$2 expect=$3
     local body headers code
     body=$(mktemp) headers=$(mktemp)
-    curl -s -D "$headers" -o "$body" "http://localhost:$port$path"
+    # Ask the way a browser does, so error handlers answer with an HTML page.
+    curl -s -H "Accept: text/html,*/*;q=0.8" -D "$headers" -o "$body" "http://localhost:$port$path"
     code=$(head -1 "$headers" | awk '{print $2}')
     if [ "$code" != "$status" ]; then
         fail "$run $path: status $code, expected $status"
@@ -159,6 +160,18 @@ javalin() {
     stop
 }
 
+webflux() {
+    start webflux 8080 /greeting/th ":examples:webflux:bootRun" || return
+    check /greeting/th 200 "<title>SiteMesh WebFlux Example: Thymeleaf</title>"
+    check /greeting/ftl 200 "<title>SiteMesh WebFlux Example: Freemarker</title>"
+    check "/greeting/th?name=W%C3%B6rld" 200 "can read the page model: name = Wörld"
+    check /plain 200 "<title>Plain: Static decorator</title>"
+    check /greeting/json 200 "!<title>"
+    check /greetingError 500 "<title>SiteMesh WebFlux Example: Error</title>"
+    check /assets/logo.png 200 "type:image/png"
+    stop
+}
+
 micronaut() {
     start micronaut 8080 / ":examples:micronaut:run" || return
     check / 200 "<title>SiteMesh Micronaut Example: Hello World</title>"
@@ -167,10 +180,10 @@ micronaut() {
 }
 
 examples=("$@")
-[ ${#examples[@]} -eq 0 ] && examples=(hellowebapp springboot struts javalin micronaut)
+[ ${#examples[@]} -eq 0 ] && examples=(hellowebapp springboot webflux struts javalin micronaut)
 for example in "${examples[@]}"; do
     case "$example" in
-        hellowebapp|springboot|struts|javalin|micronaut) "$example" ;;
+        hellowebapp|springboot|webflux|struts|javalin|micronaut) "$example" ;;
         *) echo "Unknown example: $example"; exit 2 ;;
     esac
 done

@@ -1,0 +1,14 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Thymeleaf</title>
+    <style>
+        .date { font-weight: bold; padding: 10px; font-size: larger; }
+    </style>
+</head>
+<body>
+    <p th:text="'Hello, ' + ${name} + '!'"></p>
+    <p>The date and time on the server is now:</p>
+    <div class="date" th:text="${date}"></div>
+</body>
+</html>

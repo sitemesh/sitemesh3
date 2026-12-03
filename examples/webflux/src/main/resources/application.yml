@@ -1,0 +1,20 @@
+spring:
+  freemarker:
+    suffix: .ftl
+  thymeleaf:
+    # WebFlux renders the first view any resolver returns, and Thymeleaf
+    # returns one for every name; leave the FreeMarker pages to FreeMarker.
+    excluded-view-names: freemarker/*
+sitemesh:
+  decorator:
+    # Decorator names are used as given (the default prefix, /decorators/,
+    # would turn every name into a static file path).
+    prefix: ""
+    mappings:
+      # Without a leading "/", a decorator name resolves as a view:
+      # templates/decorators/default.html, rendered by Thymeleaf with the
+      # page's model. With a leading "/", it is read from the static
+      # resources instead; templates/plain.html picks
+      # /decorators/plain.html (static/decorators/plain.html) that way.
+      - path: /*
+        decorator: decorators/default

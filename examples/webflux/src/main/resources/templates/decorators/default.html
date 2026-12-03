@@ -1,0 +1,27 @@
+<!DOCTYPE HTML>
+<html xmlns:th="http://www.thymeleaf.org">
+  <head>
+    <title>SiteMesh WebFlux Example: <sitemesh:write property="title">Title goes here</sitemesh:write></title>
+    <style>
+      body { font-family: arial, sans-serif; background-color: #eef6ff; }
+      h1 { text-align: center; background-color: #cce4ff; border-top: 1px solid #6699ff; }
+      .disclaimer { text-align: center; border-top: 1px solid #cccccc; margin-top: 40px; color: #666666; font-size: smaller; }
+    </style>
+    <sitemesh:write property="head"/>
+  </head>
+  <body>
+    <h1><a href="/" style="float:left;"><img height="40" src="/assets/logo.png" alt=""/></a>SiteMesh on WebFlux: <sitemesh:write property="title">Title goes here</sitemesh:write></h1>
+
+    <sitemesh:write property="body">Body goes here.</sitemesh:write>
+
+    <div class="disclaimer" th:if="${name != null}" th:text="'This decorator is a Thymeleaf template, and it can read the page model: name = ' + ${name}"></div>
+    <div class="navigation">
+      <b>Examples:</b>
+      [<a href="/greeting/th?name=Thymeleaf">Thymeleaf</a>]
+      [<a href="/greeting/ftl?name=FreeMarker">FreeMarker</a>]
+      [<a href="/plain">Static decorator</a>]
+      [<a href="/greeting/json">JSON (not decorated)</a>]
+      [<a href="/greetingError">500 error</a>]
+    </div>
+  </body>
+</html>

@@ -26,6 +26,7 @@ Example project paths follow the directory layout (`examples/<name>` -> `:exampl
 - Jetty 12: `./gradlew :examples:hellowebapp:jettyRun` (overrides gretty to jetty12)
 - Spring Boot on Tomcat (default): `./gradlew :examples:springboot:bootRun`
 - Spring Boot on Jetty: `./gradlew :examples:springboot:bootRun -Pcontainer=jetty`
+- Spring Boot on WebFlux (Netty): `./gradlew :examples:webflux:bootRun`
 - Javalin: `./gradlew :examples:javalin:run`
 - Struts on Tomcat 11 / Jetty 12: `./gradlew :examples:struts:tomcatRun` / `:examples:struts:jettyRun`
 - Micronaut (Netty; needs JDK 25): `./gradlew :examples:micronaut:run`
@@ -41,9 +42,13 @@ Whenever a change touches response buffering, dispatch, or content-type handling
 - `sitemesh` — the core library. Content-free of servlet runtime deps (`jakarta.servlet-api` is `compileOnly`) so it can also be used offline from the command line / Ant task / Java API.
 - `sitemesh-webfilter` — thin module that exposes the servlet filter integration. Depends on `:sitemesh` via `api`.
 - `spring-webmvc-sitemesh` — plain Spring Web MVC integration (no Boot dependency): `SiteMeshViewResolver` wraps a `ViewResolver` and decorates resolved views with `SiteMeshView` inside MVC rendering, avoiding servlet-response buffering entirely.
-- `spring-boot-starter-sitemesh` — auto-configuration starter for Spring Boot 4.x. **Default integration is `view-resolver`** (a single non-invasive delegating resolver via `wrapMode=delegate`); the classic servlet filter is opt-in via `sitemesh.integration=filter`. Spring Boot properties documented in `CONFIGURATION.md`.
+- `spring-webflux-sitemesh` — Spring WebFlux integration: `SiteMeshReactiveViewResolver` / `SiteMeshDelegatingReactiveViewResolver` wrap reactive view resolvers; `SiteMeshReactiveView` captures a page render in memory and merges it into decorators on a blocking-friendly scheduler (bounded-elastic), since `BaseSiteMeshContext` merges synchronously. Decorator paths starting with `/` are read as static files, other names resolve as views rendered with the page's model.
+- `spring-boot-sitemesh-autoconfigure` — all the Spring Boot auto-configuration (`org.sitemesh.autoconfigure`), for both stacks; each stack's integration is `compileOnly` and guarded by `@ConditionalOnClass` / `@ConditionalOnWebApplication`.
+- `spring-boot-starter-sitemesh-webflux` — starter for WebFlux: no code, just the auto-configuration plus `spring-boot-starter-webflux` and `spring-webflux-sitemesh`.
+- `spring-boot-starter-sitemesh` — starter for Spring MVC on Spring Boot 4.x: no code since 3.4 (the auto-configuration moved to `spring-boot-sitemesh-autoconfigure`), just the dependencies. **Default integration is `view-resolver`** (a single non-invasive delegating resolver via `wrapMode=delegate`); the classic servlet filter is opt-in via `sitemesh.integration=filter`. Spring Boot properties documented in `CONFIGURATION.md`.
 - `examples/hellowebapp` — WAR built with the `gretty` plugin; exercises both Tomcat and Jetty against plain servlets + JSP + JSTL.
 - `examples/springboot` — Spring Boot app with Thymeleaf + FreeMarker + JSP views; container swap via `-Pcontainer=jetty`.
+- `examples/webflux` — Spring Boot WebFlux app with Thymeleaf + FreeMarker pages, a Thymeleaf decorator that reads the page model, a static decorator, and a decorated error page.
 - `examples/javalin` — Javalin + FreeMarker example.
 
 ## Architecture
