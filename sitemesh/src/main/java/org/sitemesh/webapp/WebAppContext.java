@@ -17,6 +17,7 @@
 package org.sitemesh.webapp;
 
 import org.sitemesh.BaseSiteMeshContext;
+import org.sitemesh.RequestAttributeSource;
 import org.sitemesh.SiteMeshContext;
 import org.sitemesh.config.PathMapper;
 import org.sitemesh.content.Content;
@@ -47,7 +48,7 @@ import java.util.logging.Logger;
  * @author Joe Walnes
  * @author Mike Cannon-Brookes
  */
-public class WebAppContext extends BaseSiteMeshContext {
+public class WebAppContext extends BaseSiteMeshContext implements RequestAttributeSource {
 
     /**
      * Key that the {@link ContentProperty} is stored under in the {@link HttpServletRequest}
@@ -134,6 +135,15 @@ public class WebAppContext extends BaseSiteMeshContext {
      */
     public HttpServletRequest getRequest() {
         return request;
+    }
+
+    /**
+     * @param name the attribute name
+     * @return the servlet request attribute of that name, or {@code null}
+     */
+    @Override
+    public Object getRequestAttribute(String name) {
+        return request.getAttribute(name);
     }
 
     /**

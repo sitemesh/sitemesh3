@@ -16,17 +16,20 @@
 
 package org.sitemesh.config;
 
+import org.sitemesh.RequestAttributeSource;
 import org.sitemesh.SiteMeshContext;
 import org.sitemesh.content.Content;
-import org.sitemesh.webapp.WebAppContext;
 
-import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 
 /**
  * {@link org.sitemesh.DecoratorSelector} implementation that selects a decorator based on
  * a request attribute (default: <code>decorator.name</code>), falling back to the
  * {@link MetaTagBasedDecoratorSelector} behavior if the attribute is not set.
+ *
+ * <p>The attribute is read from contexts that implement {@link RequestAttributeSource}:
+ * servlet request attributes in a servlet application, exchange attributes in a
+ * Spring WebFlux one.</p>
  *
  * <p>Multiple chained decorators can be specified using commas.</p>
  */
@@ -47,10 +50,9 @@ public class RequestAttributeDecoratorSelector<C extends SiteMeshContext> extend
     public String[] selectDecoratorPaths(Content content, C siteMeshContext) throws IOException {
         String decorator = null;
 
-        if (siteMeshContext instanceof WebAppContext) {
-            WebAppContext webAppContext = (WebAppContext) siteMeshContext;
-            HttpServletRequest request  = webAppContext.getRequest();
-            decorator = (String) request.getAttribute(decoratorAttribute);
+        if (siteMeshContext instanceof RequestAttributeSource source) {
+            Object value = source.getRequestAttribute(decoratorAttribute);
+            decorator = value != null ? value.toString() : null;
         }
 
         return decorator != null? convertPaths(DecoratorChains.split(decorator)) :
