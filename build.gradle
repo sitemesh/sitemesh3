@@ -96,6 +96,28 @@ subprojects {
     return
   }
 
+  // JPMS: give every published jar a stable Automatic-Module-Name instead of
+  // the name the module system would derive from the jar file name. Each
+  // project declares its own in its build.gradle (ext.automaticModuleName,
+  // named after the jar's main package), which is evaluated after this block,
+  // hence afterEvaluate. A published project without one fails the build, so
+  // a new module cannot forget it.
+  afterEvaluate {
+    if (!ext.has('automaticModuleName')) {
+      throw new GradleException("${path} is published but declares no JPMS module name: " +
+          "add ext.automaticModuleName = '<module.name>' to its build.gradle")
+    }
+    String moduleName = ext.automaticModuleName
+    if (!(moduleName ==~ /[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*/)) {
+      throw new GradleException("${path}: '${moduleName}' is not a valid Java module name")
+    }
+    tasks.named('jar') {
+      manifest {
+        attributes('Automatic-Module-Name': moduleName)
+      }
+    }
+  }
+
   publishing {
     publications {
       mavenJava(MavenPublication) {
@@ -134,6 +156,17 @@ subprojects {
     if (key && pass) {
       useInMemoryPgpKeys(key, pass)
       sign publishing.publications
+    }
+  }
+}
+
+// Two jars with the same module name cannot both be on the module path.
+gradle.projectsEvaluated {
+  def owners = [:]
+  subprojects.findAll { it.ext.has('automaticModuleName') }.each { p ->
+    def other = owners.put(p.ext.automaticModuleName, p.path)
+    if (other) {
+      throw new GradleException("${other} and ${p.path} both declare module name '${p.ext.automaticModuleName}'")
     }
   }
 }

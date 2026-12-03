@@ -4,6 +4,9 @@ plugins {
 
 ext.title = 'SiteMesh WebFilter'
 description = 'SiteMesh WebFilter'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle). Note that
+// its one class lives in org.sitemesh.config, a package :sitemesh also has.
+ext.automaticModuleName = 'org.sitemesh.webfilter'
 
 dependencies {
     compileOnly 'jakarta.servlet:jakarta.servlet-api:6.1.0'

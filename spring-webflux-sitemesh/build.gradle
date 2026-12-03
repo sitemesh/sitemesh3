@@ -4,6 +4,8 @@ plugins {
 
 ext.title = 'SiteMesh Spring WebFlux Integration'
 description = 'SiteMesh Spring WebFlux ViewResolver-level integration'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle).
+ext.automaticModuleName = 'org.sitemesh.webflux'
 
 dependencies {
     api project(':sitemesh')

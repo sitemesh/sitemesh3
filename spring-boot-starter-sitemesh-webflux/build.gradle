@@ -4,6 +4,8 @@ plugins {
 
 ext.title = 'SiteMesh Spring Boot Starter for WebFlux'
 description = 'SiteMesh Spring Boot Starter for Spring WebFlux'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle).
+ext.automaticModuleName = 'org.sitemesh.starter.webflux'
 
 // A starter holds no code: it pulls in the auto-configuration and the WebFlux
 // stack it configures. The Spring MVC equivalent is spring-boot-starter-sitemesh.

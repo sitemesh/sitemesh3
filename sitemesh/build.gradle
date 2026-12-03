@@ -4,6 +4,8 @@ configurations {
 
 ext.title = 'SiteMesh Library'
 description = 'SiteMesh library'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle).
+ext.automaticModuleName = 'org.sitemesh'
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

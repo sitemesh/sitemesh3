@@ -4,6 +4,8 @@ plugins {
 
 ext.title = 'SiteMesh Spring Boot Auto-Configuration'
 description = 'SiteMesh Spring Boot auto-configuration for Spring MVC and Spring WebFlux'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle).
+ext.automaticModuleName = 'org.sitemesh.autoconfigure'
 
 // Holds the auto-configuration for both web stacks. Each stack's integration
 // is compileOnly: the starters (spring-boot-starter-sitemesh for Spring MVC,

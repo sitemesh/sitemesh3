@@ -96,6 +96,21 @@ dependencies {
 }
 ```
 
+### Java module names:
+The jars are not modularized (they have no `module-info`), but from 3.4.0 each declares a stable `Automatic-Module-Name`, so on the module path they get these names instead of ones derived from the jar file name:
+
+| Artifact                       | Module name               |
+|--------------------------------|---------------------------|
+| `sitemesh`                     | `org.sitemesh`            |
+| `sitemesh-webfilter`           | `org.sitemesh.webfilter`  |
+| `spring-webmvc-sitemesh`       | `org.sitemesh.webmvc`     |
+| `spring-webflux-sitemesh`      | `org.sitemesh.webflux`    |
+| `spring-boot-sitemesh-autoconfigure` | `org.sitemesh.autoconfigure` |
+| `spring-boot-starter-sitemesh` | `org.sitemesh.starter`    |
+| `spring-boot-starter-sitemesh-webflux` | `org.sitemesh.starter.webflux` |
+
+`sitemesh-webfilter`'s one class, `org.sitemesh.config.Sitemesh`, is in a package that `sitemesh` also contains, and the module system rejects two modules with the same package. So `sitemesh` and `sitemesh-webfilter` cannot both go on the module path; servlet containers load web applications from the class path, where this does not matter. To use `sitemesh` as a module, leave out `sitemesh-webfilter` and register `ConfigurableSiteMeshFilter` (or a subclass) yourself.
+
 ## Building:
 You can build each respective version by checking out that particular branch as follows:
 

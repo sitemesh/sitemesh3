@@ -4,6 +4,8 @@ plugins {
 
 ext.title = 'SiteMesh Spring Web MVC Integration'
 description = 'SiteMesh Spring Web MVC ViewResolver-level integration'
+// JPMS Automatic-Module-Name of the jar (see the root build.gradle).
+ext.automaticModuleName = 'org.sitemesh.webmvc'
 
 dependencies {
     api project(':sitemesh')
