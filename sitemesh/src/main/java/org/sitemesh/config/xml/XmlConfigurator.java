@@ -27,6 +27,7 @@ import org.w3c.dom.Element;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Configures a SiteMesh builder from an XML config file (typically <code>/WEB-INF/sitemesh3.xml</code>),
@@ -66,8 +67,11 @@ public class XmlConfigurator {
                     (DecoratorSelector) objectFactory.create(customDecoratorSelector));
         }
 
-        // TagRuleBundles
-        // TODO: Support clearTagRuleBundles()
+        // TagRuleBundles. clear-tag-rule-bundles="true" removes the bundles configured so far
+        // (the defaults, and any from earlier configuration) before this element's are added.
+        if (isTrue(xml.child("content-processor").attribute("clear-tag-rule-bundles"))) {
+            builder.clearTagRuleBundles();
+        }
         for(Xml tagRuleBundle : xml.child("content-processor").children("tag-rule-bundle")) {
             String tagRuleBundleName = tagRuleBundle.attribute("class");
             if (tagRuleBundleName != null) {
@@ -115,6 +119,11 @@ public class XmlConfigurator {
         builder.addDecoratorPaths(path, decorators);
     }
     
+    private static boolean isTrue(String string) {
+        String lower = string == null ? "" : string.trim().toLowerCase(Locale.ROOT);
+        return lower.equals("true") || lower.equals("1") || lower.equals("yes");
+    }
+
     /**
      * @return factory used to instantiate objects from their class names
      */

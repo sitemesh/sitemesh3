@@ -20,11 +20,19 @@ import jakarta.servlet.Filter;
 import junit.framework.TestCase;
 import org.sitemesh.builder.SiteMeshFilterBuilder;
 import org.sitemesh.config.ObjectFactory;
+import org.sitemesh.content.tagrules.TagBasedContentProcessor;
+import org.sitemesh.content.tagrules.TagRuleBundle;
+import org.sitemesh.content.tagrules.decorate.DecoratorTagRuleBundle;
+import org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle;
+import org.sitemesh.content.tagrules.html.Sm2TagRuleBundle;
 import org.sitemesh.webapp.WebEnvironment;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
 
 import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class XmlFilterConfiguratorTest extends TestCase {
 
@@ -175,12 +183,54 @@ public class XmlFilterConfiguratorTest extends TestCase {
         assertEquals("Decorated: Hello world", webEnvironment.getBody());
     }
 
-    private Filter createFilter(String xml) throws Exception {
+    public void testClearTagRuleBundlesReplacesTheDefaults() throws Exception {
+        SiteMeshFilterBuilder builder = configure("<sitemesh>" +
+                "<content-processor clear-tag-rule-bundles='true'>" +
+                "<tag-rule-bundle class='" + Sm2TagRuleBundle.class.getName() + "'/>" +
+                "</content-processor></sitemesh>");
+        assertBundles(builder, Sm2TagRuleBundle.class);
+    }
+
+    public void testClearTagRuleBundlesAlsoRemovesBundlesConfiguredEarlier() throws Exception {
+        SiteMeshFilterBuilder builder = new SiteMeshFilterBuilder();
+        builder.addTagRuleBundle(new Sm2TagRuleBundle()); // e.g. from init-params
+        configure(builder, "<sitemesh><content-processor clear-tag-rule-bundles='yes'/></sitemesh>");
+        assertBundles(builder);
+    }
+
+    public void testTagRuleBundlesAreAddedToTheDefaultsUnlessCleared() throws Exception {
+        assertBundles(configure("<sitemesh><content-processor>" +
+                        "<tag-rule-bundle class='" + Sm2TagRuleBundle.class.getName() + "'/>" +
+                        "</content-processor></sitemesh>"),
+                CoreHtmlTagRuleBundle.class, DecoratorTagRuleBundle.class, Sm2TagRuleBundle.class);
+        assertBundles(configure("<sitemesh><content-processor clear-tag-rule-bundles='false'>" +
+                        "<tag-rule-bundle class='" + Sm2TagRuleBundle.class.getName() + "'/>" +
+                        "</content-processor></sitemesh>"),
+                CoreHtmlTagRuleBundle.class, DecoratorTagRuleBundle.class, Sm2TagRuleBundle.class);
+    }
+
+    private static void assertBundles(SiteMeshFilterBuilder builder, Class<?>... expected) {
+        TagRuleBundle[] bundles = ((TagBasedContentProcessor) builder.getContentProcessor()).getTagRuleBundles();
+        List<Class<?>> actual = new ArrayList<Class<?>>();
+        for (TagRuleBundle bundle : bundles) {
+            actual.add(bundle.getClass());
+        }
+        assertEquals(Arrays.asList(expected), actual);
+    }
+
+    private static SiteMeshFilterBuilder configure(String xml) throws Exception {
+        return configure(new SiteMeshFilterBuilder(), xml);
+    }
+
+    private static SiteMeshFilterBuilder configure(SiteMeshFilterBuilder builder, String xml) throws Exception {
         Element element = Xml.getSecureDocumentBuilder()
                 .parse(new InputSource(new StringReader(xml)))
                 .getDocumentElement();
-        SiteMeshFilterBuilder builder = new SiteMeshFilterBuilder();
         new XmlFilterConfigurator(new ObjectFactory.Default(), element).configureFilter(builder);
-        return builder.create();
+        return builder;
+    }
+
+    private Filter createFilter(String xml) throws Exception {
+        return configure(xml).create();
     }
 }

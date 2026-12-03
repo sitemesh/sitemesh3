@@ -53,7 +53,7 @@ public class SiteMeshXsdTest extends TestCase {
                 "  <decorator-selector>org.sitemesh.config.PathBasedDecoratorSelector</decorator-selector>" +
                 "  <include-error-pages>true</include-error-pages>" +
                 "  <dispatch-mode>include</dispatch-mode>" +
-                "  <content-processor>" +
+                "  <content-processor clear-tag-rule-bundles='true'>" +
                 "    <tag-rule-bundle class='com.example.MyBundle'/>" +
                 "    <tag-rule-bundle class='com.example.OtherBundle'/>" +
                 "  </content-processor>" +

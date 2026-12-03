@@ -46,6 +46,10 @@ import java.util.Map;
  * Note: The <code>contentProcessor</code> and <code>tagRuleBundles</code> are mutually exclusive
  * - you should not set them both.</p>
  *
+ * <p><b><code>clearTagRuleBundles</code></b> (optional): <code>true</code>, <code>yes</code> or
+ * <code>1</code> to remove the default bundles (and any added earlier) before adding those named
+ * by <code>tagRuleBundles</code>, so that only those are installed. Defaults to <code>false</code>.</p>
+ *
  * <p><b><code>contentProcessor</code></b> (optional): The <i>name</i> of the
  * {@link org.sitemesh.content.ContentProcessor} to use.
  * Note: The <code>contentProcessor</code> and <code>tagRuleBundles</code> are mutually exclusive

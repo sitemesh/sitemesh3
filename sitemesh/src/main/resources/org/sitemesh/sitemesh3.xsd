@@ -110,6 +110,13 @@
                 <xsd:documentation>Class name of a custom ContentProcessor.</xsd:documentation>
             </xsd:annotation>
         </xsd:attribute>
+        <xsd:attribute name="clear-tag-rule-bundles" type="xsd:boolean" default="false">
+            <xsd:annotation>
+                <xsd:documentation>Whether to remove the default TagRuleBundles (and any configured
+                    before this file is read, e.g. by init-params) before adding the tag-rule-bundle
+                    elements, so that only those are installed. Default: false</xsd:documentation>
+            </xsd:annotation>
+        </xsd:attribute>
     </xsd:complexType>
 
 </xsd:schema>

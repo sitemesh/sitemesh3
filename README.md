@@ -570,6 +570,28 @@ public class MySiteMeshFilter extends ConfigurableSiteMeshFilter {
 }
 ```
 
+These bundles are added to the default ones (`CoreHtmlTagRuleBundle` and `DecoratorTagRuleBundle`). To install only your own, clear the defaults first:
+
+#### XML
+```xml
+<sitemesh>
+  <content-processor clear-tag-rule-bundles="true">
+    <tag-rule-bundle class="com.something.MyHtmlBundle"/>
+  </content-processor>
+</sitemesh>
+```
+#### Filter init-params / properties
+```
+clearTagRuleBundles=true
+tagRuleBundles=com.something.MyHtmlBundle
+```
+#### Java
+```java
+builder.clearTagRuleBundles().addTagRuleBundles(new MyHtmlBundle());
+```
+
+Clearing removes every bundle configured up to that point: init-params are read before the XML file, and the XML file before `applyCustomConfiguration()`, so `clear-tag-rule-bundles` in the XML also drops bundles added by the `tagRuleBundles` init-param. Without `DecoratorTagRuleBundle`, decorators cannot use `<sitemesh:write>`, so a replacement set usually keeps it.
+
 ## Building Offline Websites with SiteMesh 3
 A new feature in SiteMesh 3 is being able to apply decorators to content as an offline task, typically as part of a build step.
 

@@ -31,6 +31,12 @@ public class PropertiesConfigurator {
 
     /** Property name for the additional {@link TagRuleBundle} class names to install. */
     public static final String TAG_RULE_BUNDLES_PARAM = "tagRuleBundles";
+    /**
+     * Property name for whether to remove the tag rule bundles configured so far (the defaults,
+     * and any from earlier configuration) before adding those named by
+     * {@link #TAG_RULE_BUNDLES_PARAM}: <code>true</code>, <code>yes</code> or <code>1</code>.
+     */
+    public static final String CLEAR_TAG_RULE_BUNDLES_PARAM = "clearTagRuleBundles";
     /** Property name for the custom {@link ContentProcessor} class name. */
     public static final String CONTENT_PROCESSOR_PARAM = "contentProcessor";
     /** Property name for the mappings of path patterns to decorators. */
@@ -69,8 +75,10 @@ public class PropertiesConfigurator {
         }
 
         // TagRuleBundles
+        if (Boolean.TRUE.equals(properties.getBoolean(CLEAR_TAG_RULE_BUNDLES_PARAM))) {
+            builder.clearTagRuleBundles();
+        }
         String[] ruleSetNames = properties.getStringArray(TAG_RULE_BUNDLES_PARAM);
-        // TODO: Support clearTagRuleBundles()
         for (String ruleSetName : ruleSetNames) {
             builder.addTagRuleBundle((TagRuleBundle) objectFactory.create(ruleSetName));
         }

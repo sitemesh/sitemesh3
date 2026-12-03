@@ -92,7 +92,36 @@ public class PropertiesConfiguratorTest extends TestCase {
         assertEquals(AnotherTagRuleBundle.class, ruleBundles[3].getClass());
     }
 
-    // Supports previous test.
+    public void testClearTagRuleBundlesReplacesTheDefaults() {
+        properties.put(PropertiesConfigurator.CLEAR_TAG_RULE_BUNDLES_PARAM, "true");
+        properties.put(PropertiesConfigurator.TAG_RULE_BUNDLES_PARAM, MyTagRuleBundle.class.getName());
+        propertiesConfigurator.configureCommon(builder);
+
+        TagRuleBundle[] ruleBundles = ((TagBasedContentProcessor) builder.getContentProcessor()).getTagRuleBundles();
+        assertEquals(1, ruleBundles.length);
+        assertEquals(MyTagRuleBundle.class, ruleBundles[0].getClass());
+    }
+
+    public void testClearTagRuleBundlesWithoutBundlesLeavesNone() {
+        properties.put(PropertiesConfigurator.CLEAR_TAG_RULE_BUNDLES_PARAM, "yes");
+        propertiesConfigurator.configureCommon(builder);
+
+        assertEquals(0, ((TagBasedContentProcessor) builder.getContentProcessor()).getTagRuleBundles().length);
+    }
+
+    public void testClearTagRuleBundlesFalseKeepsTheDefaults() {
+        properties.put(PropertiesConfigurator.CLEAR_TAG_RULE_BUNDLES_PARAM, "false");
+        properties.put(PropertiesConfigurator.TAG_RULE_BUNDLES_PARAM, MyTagRuleBundle.class.getName());
+        propertiesConfigurator.configureCommon(builder);
+
+        TagRuleBundle[] ruleBundles = ((TagBasedContentProcessor) builder.getContentProcessor()).getTagRuleBundles();
+        assertEquals(3, ruleBundles.length);
+        assertEquals(CoreHtmlTagRuleBundle.class, ruleBundles[0].getClass());
+        assertEquals(DecoratorTagRuleBundle.class, ruleBundles[1].getClass());
+        assertEquals(MyTagRuleBundle.class, ruleBundles[2].getClass());
+    }
+
+    // Supports previous tests.
     public static class MyTagRuleBundle implements TagRuleBundle {
         public void install(State defaultState, ContentProperty contentProperty, SiteMeshContext siteMeshContext) {
             // no-op.
