@@ -18,6 +18,7 @@ package org.sitemesh.webapp;
 
 import org.sitemesh.BaseSiteMeshContext;
 import org.sitemesh.SiteMeshContext;
+import org.sitemesh.config.DecoratorViewNames;
 import org.sitemesh.config.PathMapper;
 import org.sitemesh.content.Content;
 import org.sitemesh.content.ContentProcessor;
@@ -198,6 +199,11 @@ public class WebAppContext extends BaseSiteMeshContext {
      */
     protected void dispatch(HttpServletRequest request, HttpServletResponse response, String path)
             throws ServletException, IOException {
+        // Keep the path under the decorator prefix.
+        if (!DecoratorViewNames.isSafePath(path)) {
+            throw new ServletException("Refusing SiteMesh decorator path '" + path
+                    + "': it may not contain '..' segments, '%', ';' or '\\'");
+        }
         RequestDispatcher dispatcher = servletContext.getRequestDispatcher(path);
         if (dispatcher == null) {
             throw new ServletException("Not found: " + path);

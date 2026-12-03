@@ -69,6 +69,34 @@ public class SiteMeshViewContextTest extends TestCase {
         assertTrue("Inner view was not rendered", rendered.get());
     }
 
+    public void testDispatchRefusesDecoratorNamesThatAreNotPlainViewNames() throws Exception {
+        ViewResolver resolver = (name, loc) -> { throw new AssertionError("ViewResolver must not see " + name); };
+        SiteMeshViewContext ctx = new SiteMeshViewContext("text/html", request, response, servletContext,
+                contentProcessor, metaData, false, resolver, Locale.ENGLISH);
+
+        for (String name : new String[] {"redirect:/elsewhere", "forward:/x", "layout :: main", "__${x}__", "../other"}) {
+            try {
+                ctx.dispatch(request, response, name);
+                fail("expected " + name + " to be refused");
+            } catch (jakarta.servlet.ServletException expected) {
+                assertTrue(expected.getMessage(), expected.getMessage().contains("not a plain view name"));
+            }
+        }
+    }
+
+    public void testDispatchRefusesADecoratorThatResolvesToARedirect() throws Exception {
+        ViewResolver resolver = (name, loc) -> new org.springframework.web.servlet.view.RedirectView("/elsewhere");
+        SiteMeshViewContext ctx = new SiteMeshViewContext("text/html", request, response, servletContext,
+                contentProcessor, metaData, false, resolver, Locale.ENGLISH);
+
+        try {
+            ctx.dispatch(request, response, "decorator");
+            fail("expected a redirect decorator to be refused");
+        } catch (jakarta.servlet.ServletException expected) {
+            assertNull(response.getRedirectedUrl());
+        }
+    }
+
     public void testDispatchUsesServletContextForAbsolutePath() throws Exception {
         // Absolute servlet paths (starting with "/") go through the
         // servlet container's RequestDispatcher so a decorator served as
