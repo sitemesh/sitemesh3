@@ -25,6 +25,7 @@ import org.sitemesh.webapp.DispatchMode;
 import org.sitemesh.webapp.WebAppContext;
 import org.sitemesh.webapp.contentfilter.Selector;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -50,6 +51,8 @@ import java.util.*;
  */
 @AutoConfiguration
 @ConditionalOnSiteMeshIntegration(SiteMeshProperties.Integration.FILTER)
+// By name: this jar also serves WebFlux applications, which have no servlet API.
+@ConditionalOnClass(name = { "jakarta.servlet.Filter", "org.springframework.boot.web.servlet.FilterRegistrationBean" })
 @EnableConfigurationProperties(SiteMeshProperties.class)
 public class SiteMeshAutoConfiguration {
 

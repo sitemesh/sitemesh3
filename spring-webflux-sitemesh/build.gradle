@@ -1,0 +1,19 @@
+plugins {
+    id 'java-library'
+}
+
+ext.title = 'SiteMesh Spring WebFlux Integration'
+description = 'SiteMesh Spring WebFlux ViewResolver-level integration'
+
+dependencies {
+    api project(':sitemesh')
+    api 'org.springframework:spring-webflux:7.1.0'
+    // spring-webflux leaves spring-context optional; the delegating resolver needs it.
+    api 'org.springframework:spring-context:7.1.0'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.springframework:spring-test:7.1.0'
+    testImplementation 'org.freemarker:freemarker:2.3.34'
+    testImplementation 'org.springframework:spring-context-support:7.1.0'
+    testImplementation 'io.projectreactor:reactor-test:3.9.0'
+}

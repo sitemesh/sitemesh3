@@ -81,3 +81,27 @@ Decorator paths that start with `/` (e.g. `/decorators/default.html`) are dispat
 If decoration cannot engage (a misconfigured `targetBeanName` in the single-target modes, or no leaf `ViewResolver` beans to delegate to in `delegate` mode), the starter logs a WARNING explaining that no views will be decorated.
 
 A `View` a handler method resolves manually and returns directly bypasses `DispatcherServlet`'s resolver chain — and with it resolver-level decoration. Inject SiteMesh's resolver and decorate explicitly: `siteMeshViewResolver.decorate(view)`. Similarly, when `ContentNegotiatingViewResolver` selects an alternative-media-type candidate (JSON, XML, PDF, ...) offered by a leaf resolver directly, that representation goes out undecorated — deliberate scope: HTML layout decoration applies to the default HTML representation, not to alternative representations negotiated for other media types.
+
+## Spring WebFlux
+
+`spring-boot-starter-sitemesh-webflux` (since 3.4.0) brings SiteMesh to Spring WebFlux applications. It registers a `SiteMeshDelegatingReactiveViewResolver` in front of every WebFlux `ViewResolver` bean, the reactive counterpart of the `delegate` wrap mode: the view that would have rendered without SiteMesh is the one decorated, and no resolver bean is replaced. Spring Boot's error views (`templates/error/5xx.html`, `templates/error/error.html`, ...) render through the same resolvers, so error pages are decorated too.
+
+WebFlux has only this integration: `sitemesh.integration=filter` switches SiteMesh off, and the servlet-only properties (`dispatchMode`, `filter.*`, `viewResolver.wrapMode`, `viewResolver.targetBeanName`, `decorator.exclusions`) have no effect. These properties apply as in Spring MVC:
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `sitemesh.decorator.*` | see above | Decorator selection: prefix, meta tag, request attribute (an exchange attribute here), default, mappings and tag rule bundles. |
+| `sitemesh.includeErrorPages` | `true` | Whether pages with an error status (>= 400) are decorated. |
+| `sitemesh.viewResolver.decoratableMediaTypes` | `text/html, application/xhtml+xml` | Media types whose views and renders are decorated. A view supporting none of them (e.g. a JSON view) is not wrapped, and a render negotiated to another type (e.g. a Thymeleaf `text/event-stream` render) goes out untouched. |
+
+Decorators are found the way the Spring MVC view-resolver integration finds them, minus the servlet container:
+
+- A decorator path starting with `/` is a static file, read from Spring Boot's static resource locations (`spring.web.resources.static-locations`, `classpath:/static/` and its siblings by default). With the default `/decorators/` prefix, `default.html` is `src/main/resources/static/decorators/default.html`, exactly as in a Spring MVC application. Paths containing `..` are refused.
+- Any other name is a view name, resolved through the same resolvers as the page and rendered **with the page's model**, so a Thymeleaf or FreeMarker decorator can use the page's model attributes. Set `sitemesh.decorator.prefix` to `""` (or e.g. `decorators/`) to name view decorators; the prefix is prepended to every decorator name.
+
+While a decorator renders, the page's `Content` and the `SiteMeshReactiveContext` are exchange attributes under `SiteMeshReactiveContext.CONTENT_KEY` and `CONTEXT_KEY`.
+
+**Threading.** The page renders exactly as it would without SiteMesh, but its body is held in memory and merged into its decorators once the render completes (SiteMesh needs the whole page to parse it). Rendering a decorator view blocks until it has written its output, so the merge runs on Reactor's bounded-elastic scheduler, never on a Netty event-loop thread. `SiteMeshReactiveViewResolver.setScheduler(...)` changes the scheduler, which must allow blocking. Streaming renders are not decorated: a page is only decorated once it is complete.
+
+Without Spring Boot, register a `SiteMeshReactiveViewResolver` that wraps your view resolver (or a `SiteMeshDelegatingReactiveViewResolver` bean, which wraps every other `ViewResolver` bean) with `ViewResolverRegistry.viewResolver(...)` in a `WebFluxConfigurer`; it lives in `org.sitemesh:spring-webflux-sitemesh`. Set its static locations with `setStaticLocations(...)` (default `classpath:/static/`).
+

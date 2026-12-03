@@ -1,0 +1,325 @@
+/*
+ *    Copyright 2009-2026 SiteMesh authors.
+ *
+ *    Licensed under the Apache License, Version 2.0 (the "License");
+ *    you may not use this file except in compliance with the License.
+ *    You may obtain a copy of the License at
+ *
+ *        http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *    Unless required by applicable law or agreed to in writing, software
+ *    distributed under the License is distributed on an "AS IS" BASIS,
+ *    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *    See the License for the specific language governing permissions and
+ *    limitations under the License.
+ */
+package org.sitemesh.webflux;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import java.io.FileNotFoundException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.sitemesh.SiteMeshContext;
+import org.sitemesh.config.MetaTagBasedDecoratorSelector;
+import org.sitemesh.content.ContentProcessor;
+import org.sitemesh.content.tagrules.TagBasedContentProcessor;
+import org.sitemesh.content.tagrules.decorate.DecoratorTagRuleBundle;
+import org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle;
+import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.reactive.result.view.RedirectView;
+import org.springframework.web.reactive.result.view.View;
+import org.springframework.web.reactive.result.view.ViewResolver;
+import org.springframework.web.reactive.result.view.freemarker.FreeMarkerConfigurer;
+import org.springframework.web.reactive.result.view.freemarker.FreeMarkerViewResolver;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+public class SiteMeshReactiveViewResolverTest {
+
+    private GenericApplicationContext applicationContext;
+    private FreeMarkerViewResolver freeMarker;
+    private MetaTagBasedDecoratorSelector<SiteMeshContext> selector;
+    private ContentProcessor contentProcessor;
+    private SiteMeshReactiveViewResolver resolver;
+
+    @Before
+    public void setUp() {
+        applicationContext = new GenericApplicationContext();
+        applicationContext.registerBean(FreeMarkerConfigurer.class, () -> {
+            FreeMarkerConfigurer configurer = new FreeMarkerConfigurer();
+            configurer.setTemplateLoaderPath("classpath:/templates/");
+            Properties settings = new Properties();
+            settings.setProperty("default_encoding", "UTF-8");
+            configurer.setFreemarkerSettings(settings);
+            return configurer;
+        });
+        applicationContext.registerBean(FreeMarkerViewResolver.class, () -> new FreeMarkerViewResolver("", ".ftl"));
+        applicationContext.refresh();
+        freeMarker = applicationContext.getBean(FreeMarkerViewResolver.class);
+
+        selector = new MetaTagBasedDecoratorSelector<>();
+        contentProcessor = new TagBasedContentProcessor(new CoreHtmlTagRuleBundle(), new DecoratorTagRuleBundle());
+        resolver = new SiteMeshReactiveViewResolver(freeMarker, contentProcessor, selector);
+        resolver.setStaticLocations(List.of(new ClassPathResource("site/")));
+    }
+
+    @After
+    public void tearDown() {
+        applicationContext.close();
+    }
+
+    @Test
+    public void decoratesWithADecoratorView() {
+        String body = render(resolver, "hello", model("decorator", "decorators/layout"));
+
+        assertEquals("<html><head><title>Site: Hello Ann</title></head><body>"
+                + "<header>Signed in as Ann</header><main><p>Hi Ann.</p></main></body></html>", body.trim());
+    }
+
+    @Test
+    public void decoratesWithAStaticDecorator() {
+        String body = render(resolver, "hello", model("decorator", "/decorators/static.html"));
+
+        assertTrue(body, body.contains("<title>Static: Hello Ann</title>"));
+        assertTrue(body, body.contains("<nav>static nav – ✓</nav><p>Hi Ann.</p>"));
+    }
+
+    @Test
+    public void appliesAChainOfDecoratorsInOrder() {
+        String body = render(resolver, "hello", model("decorator", "decorators/layout, decorators/outer"));
+
+        assertTrue(body, body.contains("<title>Site: Hello Ann</title>"));
+        assertTrue(body, body.contains("<div class=\"outer\"><header>Signed in as Ann</header>"));
+    }
+
+    @Test
+    public void appliesThePathMappingWhenThePageNamesNoDecorator() {
+        selector.put("/*", "decorators/outer");
+
+        String body = render(resolver, "hello", model());
+
+        assertTrue(body, body.contains("<div class=\"outer\"><p>Hi Ann.</p></div>"));
+    }
+
+    @Test
+    public void leavesAPageWithNoDecoratorAsItWas() {
+        String body = render(resolver, "hello", model());
+
+        assertTrue(body, body.contains("<title>Hello Ann</title>"));
+        assertTrue(body, body.contains("<body><p>Hi Ann.</p></body>"));
+    }
+
+    @Test
+    public void decoratesInlineSiteMeshDecorateTags() {
+        String body = render(resolver, "inline", model());
+
+        assertTrue(body, body.contains("<section><h2>Note</h2>Panel body</section>"));
+    }
+
+    @Test
+    public void keepsNonAsciiTextIntactAndSetsTheDecoratedLength() {
+        MockServerWebExchange exchange = exchange();
+        View view = resolver.resolveViewName("accents", Locale.ENGLISH).block();
+        view.render(model("decorator", "/decorators/static.html"), MediaType.TEXT_HTML, exchange).block();
+
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertTrue(body, body.contains("<title>Static: Café</title>"));
+        assertTrue(body, body.contains("<nav>static nav – ✓</nav><p>Crème brûlée</p>"));
+        assertEquals(body.getBytes(StandardCharsets.UTF_8).length,
+                exchange.getResponse().getHeaders().getContentLength());
+    }
+
+    @Test
+    public void decoratesErrorPagesByDefault() {
+        MockServerWebExchange exchange = exchange();
+        exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        view.render(model("decorator", "decorators/outer"), MediaType.TEXT_HTML, exchange).block();
+
+        assertTrue(exchange.getResponse().getBodyAsString().block().contains("class=\"outer\""));
+        assertEquals(HttpStatus.NOT_FOUND, exchange.getResponse().getStatusCode());
+    }
+
+    @Test
+    public void leavesErrorPagesUndecoratedWhenAskedTo() {
+        resolver.setIncludeErrorPages(false);
+        MockServerWebExchange exchange = exchange();
+        exchange.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        view.render(model("decorator", "decorators/outer"), MediaType.TEXT_HTML, exchange).block();
+
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertFalse(body, body.contains("class=\"outer\""));
+        assertTrue(body, body.contains("<meta name=\"decorator\""));
+    }
+
+    @Test
+    public void passesANonHtmlRenderThrough() {
+        MockServerWebExchange exchange = exchange();
+        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        view.render(model("decorator", "decorators/outer"), MediaType.TEXT_EVENT_STREAM, exchange).block();
+
+        assertFalse(exchange.getResponse().getBodyAsString().block().contains("class=\"outer\""));
+    }
+
+    @Test
+    public void failsWhenTheDecoratorDoesNotExist() {
+        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        try {
+            view.render(model("decorator", "/decorators/missing.html"), MediaType.TEXT_HTML, exchange()).block();
+            fail("expected the missing decorator to fail the render");
+        } catch (RuntimeException e) {
+            assertTrue(String.valueOf(e), hasCause(e, FileNotFoundException.class));
+        }
+    }
+
+    @Test
+    public void refusesStaticDecoratorPathsThatLeaveTheLocation() {
+        View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        try {
+            view.render(model("decorator", "/../templates/hello.ftl"), MediaType.TEXT_HTML, exchange()).block();
+            fail("expected a path with .. to be refused");
+        } catch (RuntimeException e) {
+            assertTrue(String.valueOf(e), hasCause(e, FileNotFoundException.class));
+        }
+    }
+
+    @Test
+    public void mergesOffTheCallingThread() {
+        AtomicReference<String> mergeThread = new AtomicReference<>();
+        SiteMeshReactiveViewResolver recording = new SiteMeshReactiveViewResolver(freeMarker, contentProcessor, selector) {
+            @Override
+            protected SiteMeshReactiveContext createContext(ServerWebExchange exchange, Map<String, ?> model,
+                                                            MediaType contentType, java.nio.charset.Charset charset) {
+                mergeThread.set(Thread.currentThread().getName());
+                return super.createContext(exchange, model, contentType, charset);
+            }
+        };
+        render(recording, "hello", model("decorator", "decorators/outer"));
+
+        assertNotNull(mergeThread.get());
+        assertTrue(mergeThread.get(), mergeThread.get().startsWith("boundedElastic"));
+    }
+
+    @Test
+    public void doesNotWrapRedirectsNonHtmlViewsOrDecoratedViews() {
+        View redirect = new RedirectView("/elsewhere");
+        assertSame(redirect, resolver.decorate(redirect));
+
+        View json = new View() {
+            @Override
+            public List<MediaType> getSupportedMediaTypes() {
+                return List.of(MediaType.APPLICATION_JSON);
+            }
+
+            @Override
+            public Mono<Void> render(Map<String, ?> model, MediaType contentType, ServerWebExchange exchange) {
+                return Mono.empty();
+            }
+        };
+        assertSame(json, resolver.decorate(json));
+
+        View decorated = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        assertTrue(decorated instanceof SiteMeshReactiveView);
+        assertSame(decorated, resolver.decorate(decorated));
+    }
+
+    @Test
+    public void delegatingResolverDecoratesWhatTheOtherResolversResolve() {
+        applicationContext.close();
+        applicationContext = new GenericApplicationContext();
+        applicationContext.registerBean(FreeMarkerConfigurer.class, () -> {
+            FreeMarkerConfigurer configurer = new FreeMarkerConfigurer();
+            configurer.setTemplateLoaderPath("classpath:/templates/");
+            return configurer;
+        });
+        applicationContext.registerBean(FreeMarkerViewResolver.class, () -> new FreeMarkerViewResolver("", ".ftl"));
+        applicationContext.registerBean(SiteMeshDelegatingReactiveViewResolver.class,
+                () -> new SiteMeshDelegatingReactiveViewResolver(contentProcessor, selector));
+        applicationContext.refresh();
+        SiteMeshDelegatingReactiveViewResolver delegating =
+                applicationContext.getBean(SiteMeshDelegatingReactiveViewResolver.class);
+
+        List<ViewResolver> delegates = delegating.getDelegates();
+        assertEquals(1, delegates.size());
+        assertTrue(delegates.get(0) instanceof FreeMarkerViewResolver);
+
+        String body = render(delegating, "hello", model("decorator", "decorators/layout"));
+        assertTrue(body, body.contains("<header>Signed in as Ann</header><main><p>Hi Ann.</p></main>"));
+        assertEquals(null, delegating.resolveViewName("no-such-view", Locale.ENGLISH).block());
+    }
+
+    @Test
+    public void requestAttributeSelectorReadsTheExchangeAttribute() {
+        SiteMeshReactiveViewResolver byAttribute = new SiteMeshReactiveViewResolver(freeMarker, contentProcessor,
+                new org.sitemesh.config.RequestAttributeDecoratorSelector<SiteMeshContext>()
+                        .setDecoratorAttribute("layout"));
+        MockServerWebExchange exchange = exchange();
+        exchange.getAttributes().put("layout", "decorators/outer");
+        View view = byAttribute.resolveViewName("hello", Locale.ENGLISH).block();
+        view.render(model(), MediaType.TEXT_HTML, exchange).block();
+
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertTrue(body, body.contains("<div class=\"outer\"><p>Hi Ann.</p></div>"));
+    }
+
+    @Test
+    public void decoratableMediaTypesIgnoreParameters() {
+        resolver.setDecoratableMediaTypes(List.of("text/html;charset=UTF-8"));
+        assertTrue(resolver.isDecoratable(MediaType.parseMediaType("TEXT/HTML; charset=ISO-8859-1")));
+        assertFalse(resolver.isDecoratable(MediaType.APPLICATION_XHTML_XML));
+    }
+
+    private String render(ViewResolver viewResolver, String viewName, Map<String, Object> model) {
+        MockServerWebExchange exchange = exchange();
+        View view = viewResolver.resolveViewName(viewName, Locale.ENGLISH).block();
+        assertNotNull("no view for " + viewName, view);
+        view.render(model, MediaType.TEXT_HTML, exchange).block();
+        String contentType = exchange.getResponse().getHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
+        assertNotNull(contentType);
+        return exchange.getResponse().getBodyAsString().block();
+    }
+
+    private static MockServerWebExchange exchange() {
+        return MockServerWebExchange.from(MockServerHttpRequest.get("/hello"));
+    }
+
+    private static Map<String, Object> model(String... keysAndValues) {
+        Map<String, Object> model = new HashMap<>();
+        model.put("name", "Ann");
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            model.put(keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return model;
+    }
+
+    private static boolean hasCause(Throwable e, Class<? extends Throwable> type) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (type.isInstance(t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

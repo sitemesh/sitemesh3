@@ -1,0 +1,36 @@
+plugins {
+    id 'java-library'
+}
+
+ext.title = 'SiteMesh Spring Boot Auto-Configuration'
+description = 'SiteMesh Spring Boot auto-configuration for Spring MVC and Spring WebFlux'
+
+// Holds the auto-configuration for both web stacks. Each stack's integration
+// is compileOnly: the starters (spring-boot-starter-sitemesh for Spring MVC,
+// spring-boot-starter-sitemesh-webflux for WebFlux) bring the one they need,
+// and the @ConditionalOnClass guards keep the other stack's configuration out.
+dependencies {
+    api project(':sitemesh')
+    api 'org.springframework.boot:spring-boot-autoconfigure:4.2.0'
+
+    compileOnly project(':spring-webmvc-sitemesh')
+    compileOnly project(':spring-webflux-sitemesh')
+    compileOnly 'org.springframework.boot:spring-boot-starter-web:4.2.0'
+    compileOnly 'org.springframework.boot:spring-boot-starter-webflux:4.2.0'
+
+    annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor:4.2.0'
+
+    testImplementation project(':spring-webmvc-sitemesh')
+    testImplementation project(':spring-webflux-sitemesh')
+    testImplementation 'org.springframework.boot:spring-boot-starter-web:4.2.0'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webflux:4.2.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.springframework.boot:spring-boot-test:4.2.0'
+    testImplementation 'org.assertj:assertj-core:3.27.7'
+}
+
+// Make the manually maintained META-INF/additional-spring-configuration-metadata.json
+// visible to the configuration processor (see Spring Boot's configuration metadata docs).
+tasks.named('compileJava') {
+    inputs.files(tasks.named('processResources'))
+}

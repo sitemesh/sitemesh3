@@ -1,0 +1,3 @@
+org.sitemesh.autoconfigure.SiteMeshAutoConfiguration
+org.sitemesh.autoconfigure.SiteMeshViewResolverAutoConfiguration
+org.sitemesh.autoconfigure.SiteMeshReactiveAutoConfiguration

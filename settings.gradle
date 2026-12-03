@@ -14,7 +14,8 @@ develocity {
 }
 
 rootProject.name = 'sitemesh3'
-include ':sitemesh', ':sitemesh-webfilter', ':spring-boot-starter-sitemesh', ':spring-webmvc-sitemesh'
+include ':sitemesh', ':sitemesh-webfilter', ':spring-webmvc-sitemesh', ':spring-webflux-sitemesh',
+        ':spring-boot-sitemesh-autoconfigure', ':spring-boot-starter-sitemesh', ':spring-boot-starter-sitemesh-webflux'
 
 // Every directory under examples/ with a build file is included by convention:
 // examples/<name> -> :examples:<name>  (e.g. ./gradlew :examples:struts:tomcatRun)

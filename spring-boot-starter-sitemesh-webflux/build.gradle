@@ -1,0 +1,15 @@
+plugins {
+    id 'java-library'
+}
+
+ext.title = 'SiteMesh Spring Boot Starter for WebFlux'
+description = 'SiteMesh Spring Boot Starter for Spring WebFlux'
+
+// A starter holds no code: it pulls in the auto-configuration and the WebFlux
+// stack it configures. The Spring MVC equivalent is spring-boot-starter-sitemesh.
+dependencies {
+    api project(':sitemesh')
+    api project(':spring-boot-sitemesh-autoconfigure')
+    api 'org.springframework.boot:spring-boot-starter-webflux:4.2.0'
+    api project(':spring-webflux-sitemesh')
+}
