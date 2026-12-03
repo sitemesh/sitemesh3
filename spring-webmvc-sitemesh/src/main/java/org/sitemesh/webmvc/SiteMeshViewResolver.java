@@ -256,7 +256,8 @@ public class SiteMeshViewResolver implements ViewResolver, Ordered, ServletConte
      * into forward dispatch, so the view is left untouched.</p>
      */
     private void prepareForBufferedRender(View innerView) {
-        if (innerView instanceof InternalResourceView resourceView && dispatchMode.useInclude(servletContext)) {
+        if (innerView instanceof InternalResourceView resourceView && dispatchMode.useInclude(
+                servletContext != null ? servletContext.getServerInfo() : null)) {
             resourceView.setAlwaysInclude(true);
         }
     }

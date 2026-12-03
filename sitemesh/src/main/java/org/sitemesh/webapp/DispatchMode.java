@@ -16,8 +16,6 @@
 
 package org.sitemesh.webapp;
 
-import jakarta.servlet.ServletContext;
-
 import java.util.Locale;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -54,7 +52,7 @@ public enum DispatchMode {
 
     /**
      * Pick {@code include()} on Tomcat 11+ and {@code forward()} elsewhere,
-     * based on {@link ServletContext#getServerInfo()}. The default.
+     * based on the container's server info ({@code ServletContext.getServerInfo()}). The default.
      */
     DETECT;
 
@@ -97,30 +95,28 @@ public enum DispatchMode {
     /**
      * Resolve this mode to a concrete include/forward decision for the given
      * container. {@link #DETECT} consults
-     * {@link ServletContext#getServerInfo()}.
+     * the container's server info. It takes the string, not the
+     * {@code ServletContext}, so that this enum has no servlet types and can be
+     * bound from configuration where there is no servlet API (Spring WebFlux).
      *
-     * @param servletContext The servlet context of the running container (may be null).
+     * @param serverInfo The running container's {@code ServletContext.getServerInfo()} (may be null).
      * @return {@code true} to dispatch with {@code include()}, {@code false}
      *         to dispatch with {@code forward()}.
      */
-    public boolean useInclude(ServletContext servletContext) {
+    public boolean useInclude(String serverInfo) {
         return switch (this) {
             case INCLUDE -> true;
             case FORWARD -> false;
-            case DETECT -> isTomcat11OrLater(servletContext);
+            case DETECT -> isTomcat11OrLater(serverInfo);
         };
     }
 
     /**
-     * @return {@code true} if {@code servletContext} reports a Tomcat 11+
+     * @return {@code true} if {@code serverInfo} names a Tomcat 11+
      *         server, where {@code forward()} unwraps SiteMesh's response
      *         wrapper and must be avoided.
      */
-    private static boolean isTomcat11OrLater(ServletContext servletContext) {
-        if (servletContext == null) {
-            return false;
-        }
-        String serverInfo = servletContext.getServerInfo();
+    private static boolean isTomcat11OrLater(String serverInfo) {
         if (serverInfo == null) {
             return false;
         }

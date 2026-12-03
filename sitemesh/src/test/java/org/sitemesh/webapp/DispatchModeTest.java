@@ -16,10 +16,8 @@
 
 package org.sitemesh.webapp;
 
-import jakarta.servlet.ServletContext;
 import junit.framework.TestCase;
 
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -33,14 +31,6 @@ import java.util.logging.Logger;
  * handled, not just an exact "11" match) and falls back to forward elsewhere.
  */
 public class DispatchModeTest extends TestCase {
-
-    /** A {@link ServletContext} that only answers {@code getServerInfo()}. */
-    private static ServletContext withServerInfo(final String serverInfo) {
-        return (ServletContext) Proxy.newProxyInstance(
-                DispatchModeTest.class.getClassLoader(),
-                new Class<?>[]{ServletContext.class},
-                (proxy, method, args) -> "getServerInfo".equals(method.getName()) ? serverInfo : null);
-    }
 
     public void testFromStringIsCaseInsensitive() {
         assertEquals(DispatchMode.INCLUDE, DispatchMode.fromString(" Include ", DispatchMode.DETECT));
@@ -88,30 +78,30 @@ public class DispatchModeTest extends TestCase {
     }
 
     public void testIncludeAlwaysUsesInclude() {
-        assertTrue(DispatchMode.INCLUDE.useInclude(withServerInfo("Apache Tomcat/11.0.15")));
-        assertTrue(DispatchMode.INCLUDE.useInclude(withServerInfo("jetty/12.1.8")));
+        assertTrue(DispatchMode.INCLUDE.useInclude("Apache Tomcat/11.0.15"));
+        assertTrue(DispatchMode.INCLUDE.useInclude("jetty/12.1.8"));
         assertTrue(DispatchMode.INCLUDE.useInclude(null));
     }
 
     public void testForwardAlwaysUsesForward() {
-        assertFalse(DispatchMode.FORWARD.useInclude(withServerInfo("Apache Tomcat/11.0.15")));
-        assertFalse(DispatchMode.FORWARD.useInclude(withServerInfo("jetty/12.1.8")));
+        assertFalse(DispatchMode.FORWARD.useInclude("Apache Tomcat/11.0.15"));
+        assertFalse(DispatchMode.FORWARD.useInclude("jetty/12.1.8"));
         assertFalse(DispatchMode.FORWARD.useInclude(null));
     }
 
     public void testDetectUsesIncludeOnTomcat11AndLater() {
-        assertTrue(DispatchMode.DETECT.useInclude(withServerInfo("Apache Tomcat/11.0.15")));
+        assertTrue(DispatchMode.DETECT.useInclude("Apache Tomcat/11.0.15"));
         assertTrue("Tomcat 12 must also use include",
-                DispatchMode.DETECT.useInclude(withServerInfo("Apache Tomcat/12.0.0")));
+                DispatchMode.DETECT.useInclude("Apache Tomcat/12.0.0"));
         assertTrue("future Tomcat majors must use include",
-                DispatchMode.DETECT.useInclude(withServerInfo("Apache Tomcat/27.4.1")));
+                DispatchMode.DETECT.useInclude("Apache Tomcat/27.4.1"));
     }
 
     public void testDetectUsesForwardOnOlderTomcatAndOtherContainers() {
-        assertFalse("Tomcat 10 forwards fine", DispatchMode.DETECT.useInclude(withServerInfo("Apache Tomcat/10.1.30")));
-        assertFalse(DispatchMode.DETECT.useInclude(withServerInfo("jetty/12.1.8")));
-        assertFalse(DispatchMode.DETECT.useInclude(withServerInfo("Eclipse GlassFish 7.0.0")));
-        assertFalse(DispatchMode.DETECT.useInclude(withServerInfo(null)));
+        assertFalse("Tomcat 10 forwards fine", DispatchMode.DETECT.useInclude("Apache Tomcat/10.1.30"));
+        assertFalse(DispatchMode.DETECT.useInclude("jetty/12.1.8"));
+        assertFalse(DispatchMode.DETECT.useInclude("Eclipse GlassFish 7.0.0"));
+        assertFalse(DispatchMode.DETECT.useInclude(null));
         assertFalse(DispatchMode.DETECT.useInclude(null));
     }
 }

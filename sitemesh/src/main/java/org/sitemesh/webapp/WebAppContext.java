@@ -127,7 +127,8 @@ public class WebAppContext extends BaseSiteMeshContext implements RequestAttribu
         this.metaData = metaData;
         this.includeErrorPages = includeErrorPages;
         this.dispatchMode = dispatchMode != null ? dispatchMode : DispatchMode.DETECT;
-        this.useIncludeForDispatch = this.dispatchMode.useInclude(servletContext);
+        this.useIncludeForDispatch = this.dispatchMode.useInclude(
+                servletContext != null ? servletContext.getServerInfo() : null);
     }
 
     /**
