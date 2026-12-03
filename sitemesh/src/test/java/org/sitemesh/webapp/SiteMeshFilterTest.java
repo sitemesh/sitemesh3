@@ -162,6 +162,19 @@ public class SiteMeshFilterTest extends TestCase {
         assertEquals("Decorated: Hello world", webEnvironment.getBody());
     }
 
+    public void testDecoratorMetaTagCannotLeaveTheDecoratorPrefix() throws Exception {
+        WebEnvironment webEnvironment = new WebEnvironment.Builder()
+                .addFilter("/*", new SiteMeshFilterBuilder()
+                        .create())
+                .addStaticContent("/other", "text/html", "Other page")
+                .addStaticContent("/content", "text/html", "<meta name='decorator' content='../../other'><title>Hello world</title>")
+                .create();
+
+        webEnvironment.doGet("/content");
+        assertFalse(webEnvironment.getRawResponse(), webEnvironment.getRawResponse().contains("Other page"));
+        assertEquals("the decorator path is refused", 500, webEnvironment.getStatus());
+    }
+
     public void testMoreSpecificPathWithDecoratorOverridedExcludes() throws Exception {
         WebEnvironment webEnvironment = new WebEnvironment.Builder()
                 .addFilter("/*", new SiteMeshFilterBuilder()

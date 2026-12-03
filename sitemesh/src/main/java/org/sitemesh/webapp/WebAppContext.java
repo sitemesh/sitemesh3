@@ -16,6 +16,7 @@
 
 package org.sitemesh.webapp;
 
+import org.sitemesh.config.DecoratorViewNames;
 import org.sitemesh.BaseSiteMeshContext;
 import org.sitemesh.RequestAttributeSource;
 import org.sitemesh.SiteMeshContext;
@@ -284,11 +285,17 @@ public class WebAppContext extends BaseSiteMeshContext implements RequestAttribu
      * @param request The request to dispatch with.
      * @param response The response the decorator output is written to (typically a buffer wrapper).
      * @param path Path of the decorator to dispatch to.
-     * @throws ServletException If no dispatcher exists for the path, or the dispatch fails.
+     * @throws ServletException If the path is refused by {@link DecoratorViewNames#isSafePath(String)},
+     *         no dispatcher exists for it, or the dispatch fails.
      * @throws IOException If the dispatch fails with an I/O error.
      */
     protected void dispatch(HttpServletRequest request, HttpServletResponse response, String path)
             throws ServletException, IOException {
+        // Keep the path under the decorator prefix.
+        if (!DecoratorViewNames.isSafePath(path)) {
+            throw new ServletException("Refusing SiteMesh decorator path '" + path
+                    + "': it may not contain '..' segments, '%', ';' or '\\'");
+        }
         RequestDispatcher dispatcher = servletContext.getRequestDispatcher(path);
         if (dispatcher == null) {
             throw new ServletException("Not found: " + path);
