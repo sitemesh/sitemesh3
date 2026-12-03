@@ -88,6 +88,17 @@ public class SiteMeshXsdTest extends TestCase {
                 CLOSE);
     }
 
+    public void testAcceptsEveryYesNoSpellingTheConfiguratorsRead() throws Exception {
+        for (String flag : new String[] {"true", "false", "yes", "no", "1", "0", "Yes", "TRUE"}) {
+            assertValid(OPEN +
+                    "  <include-error-pages>" + flag + "</include-error-pages>" +
+                    "  <content-processor clear-tag-rule-bundles='" + flag + "'/>" +
+                    "  <mapping path='/assets/*' exclude='" + flag + "'/>" +
+                    CLOSE);
+        }
+        assertInvalid(OPEN + "<include-error-pages>maybe</include-error-pages>" + CLOSE);
+    }
+
     public void testAcceptsEmptyConfig() throws Exception {
         assertValid(OPEN + CLOSE);
     }

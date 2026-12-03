@@ -29,7 +29,7 @@
                             when decorator-selector is set.</xsd:documentation>
                     </xsd:annotation>
                 </xsd:element>
-                <xsd:element name="include-error-pages" type="xsd:boolean">
+                <xsd:element name="include-error-pages" type="config:flag">
                     <xsd:annotation>
                         <xsd:documentation>Whether error responses (status 400 and above) are decorated
                             (filter only). Default: false</xsd:documentation>
@@ -91,7 +91,7 @@
         </xsd:choice>
         <xsd:attribute name="path" type="xsd:string"/>
         <xsd:attribute name="decorator" type="xsd:string"/>
-        <xsd:attribute name="exclude" type="xsd:boolean" default="false"/>
+        <xsd:attribute name="exclude" type="config:flag" default="false"/>
     </xsd:complexType>
 
     <xsd:complexType name="content-processor">
@@ -110,7 +110,7 @@
                 <xsd:documentation>Class name of a custom ContentProcessor.</xsd:documentation>
             </xsd:annotation>
         </xsd:attribute>
-        <xsd:attribute name="clear-tag-rule-bundles" type="xsd:boolean" default="false">
+        <xsd:attribute name="clear-tag-rule-bundles" type="config:flag" default="false">
             <xsd:annotation>
                 <xsd:documentation>Whether to remove the default TagRuleBundles (and any configured
                     before this file is read, e.g. by init-params) before adding the tag-rule-bundle
@@ -118,5 +118,14 @@
             </xsd:annotation>
         </xsd:attribute>
     </xsd:complexType>
+
+    <xsd:simpleType name="flag">
+        <xsd:annotation>
+            <xsd:documentation>A yes/no value: true, yes or 1 for yes (in any case), anything else for no.</xsd:documentation>
+        </xsd:annotation>
+        <xsd:restriction base="xsd:token">
+            <xsd:pattern value="([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[Yy][Ee][Ss]|[Nn][Oo]|1|0)"/>
+        </xsd:restriction>
+    </xsd:simpleType>
 
 </xsd:schema>

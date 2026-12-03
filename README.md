@@ -109,7 +109,18 @@ The jars are not modularized (they have no `module-info`), but from 3.4.0 each d
 | `spring-boot-starter-sitemesh` | `org.sitemesh.starter`    |
 | `spring-boot-starter-sitemesh-webflux` | `org.sitemesh.starter.webflux` |
 
-`sitemesh-webfilter`'s filter class moved from `org.sitemesh.config.Sitemesh` to `org.sitemesh.webfilter.Sitemesh` in 3.4.0, so that no two jars share a package (the module system refuses that). Containers find it by its `@WebFilter` annotation, so nothing changes unless you named the old class yourself, e.g. in `web.xml`; use the new name there.
+`sitemesh-webfilter`'s filter class moved to `org.sitemesh.webfilter.Sitemesh` in 3.4.0; see below.
+
+### Upgrading to 3.4:
+Most applications need no changes. These are the changes that can affect yours:
+
+- **The filter class of `sitemesh-webfilter` moved** from `org.sitemesh.config.Sitemesh` to `org.sitemesh.webfilter.Sitemesh`, so that no two jars share a package (the module system refuses that). Containers find it by its `@WebFilter` annotation, so nothing changes unless you named the old class yourself, e.g. in `web.xml`; use the new name there.
+- **`ContainerTweaks` is gone**, with `TomcatTweaks`, `WebLogicTweaks` and `ContentBufferingFilter`'s `initContainerTweaks()` / `getContainerTweaks()`. They worked around containers SiteMesh 3.4 no longer runs on, and were off by default. A subclass that overrode `initContainerTweaks()` must drop the override.
+- **`DispatchMode.useInclude` takes the server info string** (`servletContext.getServerInfo()`) instead of a `ServletContext`, so that the enum has no servlet types and `sitemesh.dispatch-mode` can be set in a Spring WebFlux application.
+- **The Spring Boot auto-configuration moved** to its own jar, `spring-boot-sitemesh-autoconfigure` (same package and class names), which both starters bring in. Only a build that depends on the auto-configuration classes without the starter needs to add it.
+- **The config file is reloaded on a background thread**, `sitemesh-config-reload-<filter name>`, instead of being checked on every request; see [Reloading the config file](CONFIGURATION.md#reloading-the-config-file). The thread is started only for a config file on disk; set the `autoReload` init-param to `false` to have none. An `autoReloadCheckInterval` of 0 or less now means every millisecond, not every request. A subclass's `reloadRequired()` and `reloadIfNecessary()` are called on that thread, with no request in progress.
+- **Decorator names and paths are checked**. A decorator path starting with `/` may not contain `..` segments, `%`, `;` or backslashes, so it stays under the decorator prefix. A decorator name that the Spring integrations resolve as a view may in addition not contain `:` (so no `redirect:` or `forward:` prefix, and no Thymeleaf `::` fragment), template expressions (`${`, `*{`, `#`, `@{`, `~{`) or `?`, and may not resolve to a redirect. A refused decorator fails the request.
+- **`RequestAttributeDecoratorSelector` accepts any attribute value**, using its `toString()`, where a value that was not a `String` used to fail.
 
 ## Building:
 You can build each respective version by checking out that particular branch as follows:
@@ -577,20 +588,21 @@ These bundles are added to the default ones (`CoreHtmlTagRuleBundle` and `Decora
 <sitemesh>
   <content-processor clear-tag-rule-bundles="true">
     <tag-rule-bundle class="com.something.MyHtmlBundle"/>
+    <tag-rule-bundle class="org.sitemesh.content.tagrules.decorate.DecoratorTagRuleBundle"/>
   </content-processor>
 </sitemesh>
 ```
 #### Filter init-params / properties
 ```
 clearTagRuleBundles=true
-tagRuleBundles=com.something.MyHtmlBundle
+tagRuleBundles=com.something.MyHtmlBundle,org.sitemesh.content.tagrules.decorate.DecoratorTagRuleBundle
 ```
 #### Java
 ```java
-builder.clearTagRuleBundles().addTagRuleBundles(new MyHtmlBundle());
+builder.clearTagRuleBundles().addTagRuleBundles(new MyHtmlBundle(), new DecoratorTagRuleBundle());
 ```
 
-Clearing removes every bundle configured up to that point: init-params are read before the XML file, and the XML file before `applyCustomConfiguration()`, so `clear-tag-rule-bundles` in the XML also drops bundles added by the `tagRuleBundles` init-param. Without `DecoratorTagRuleBundle`, decorators cannot use `<sitemesh:write>`, so a replacement set usually keeps it.
+Clearing removes every bundle configured up to that point: init-params are read before the XML file, and the XML file before `applyCustomConfiguration()`, so `clear-tag-rule-bundles` in the XML also drops bundles added by the `tagRuleBundles` init-param. Keep `DecoratorTagRuleBundle`, as these examples do, unless you mean to drop it: without it, decorators' `<sitemesh:write>` tags are not processed, with no error.
 
 ## Building Offline Websites with SiteMesh 3
 A new feature in SiteMesh 3 is being able to apply decorators to content as an offline task, typically as part of a build step.

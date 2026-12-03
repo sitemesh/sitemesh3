@@ -108,7 +108,8 @@ subprojects {
           "add ext.automaticModuleName = '<module.name>' to its build.gradle")
     }
     String moduleName = ext.automaticModuleName
-    if (!(moduleName ==~ /[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*/)) {
+    // isName also refuses keywords (org.sitemesh.static), which the JVM would reject on the module path.
+    if (!javax.lang.model.SourceVersion.isName(moduleName)) {
       throw new GradleException("${path}: '${moduleName}' is not a valid Java module name")
     }
     tasks.named('jar') {
