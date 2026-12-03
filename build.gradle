@@ -2,13 +2,13 @@ plugins {
     id "java-library"
     id "maven-publish"
     id "signing"
-    id "io.github.gradle-nexus.publish-plugin" version "2.0.0-rc-1"
+    id "io.github.gradle-nexus.publish-plugin" version "2.0.0"
     id "com.gorylenko.gradle-git-properties" version "2.4.1"
 }
 
 allprojects  {
     group = 'org.sitemesh'
-    version = '3.1.2-SNAPSHOT'
+    // version comes from gradle.properties, which the Release workflow updates.
 
     sourceCompatibility = JavaVersion.VERSION_1_8
     targetCompatibility = JavaVersion.VERSION_1_8
@@ -85,7 +85,12 @@ subprojects {
     }
     
     signing {
-        sign publishing.publications.mavenJava
+        def key = findProperty('signing.key') as String
+        def pass = findProperty('signing.password') as String
+        if (key && pass) {
+            useInMemoryPgpKeys(key, pass)
+            sign publishing.publications.mavenJava
+        }
     }
 
     java {
@@ -95,7 +100,14 @@ subprojects {
 }
 
 nexusPublishing {
+    packageGroup.set('org.sitemesh')
     repositories {
-        sonatype()
+        sonatype {
+            // Sonatype's OSSRH was retired in 2025; Central Portal's staging API replaces it.
+            nexusUrl.set(uri('https://ossrh-staging-api.central.sonatype.com/service/local/'))
+            snapshotRepositoryUrl.set(uri('https://central.sonatype.com/repository/maven-snapshots/'))
+            username.set(providers.gradleProperty('sonatypeUsername'))
+            password.set(providers.gradleProperty('sonatypePassword'))
+        }
     }
 }
