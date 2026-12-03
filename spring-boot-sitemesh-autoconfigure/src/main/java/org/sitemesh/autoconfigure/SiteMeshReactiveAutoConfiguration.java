@@ -103,6 +103,9 @@ public class SiteMeshReactiveAutoConfiguration {
                 new SiteMeshDelegatingReactiveViewResolver(contentProcessor, decoratorSelector);
         resolver.setIncludeErrorPages(properties.isIncludeErrorPages());
         resolver.setDecoratableMediaTypes(properties.getViewResolver().getDecoratableMediaTypes());
+        if (properties.getDecorator().getExclusions() != null) {
+            resolver.setExcludedPaths(properties.getDecorator().getExclusions());
+        }
         List<Resource> locations = new ArrayList<>();
         for (String location : webProperties.getResources().getStaticLocations()) {
             locations.add(resourceLoader.getResource(location.endsWith("/") ? location : location + "/"));

@@ -213,8 +213,9 @@ public class SiteMeshProperties {
 
         /**
          * Paths that are never decorated (e.g. "/assets/*"). Applies to the
-         * filter integration only: the view-resolver integration decides
-         * decoration per resolved view and has no path-exclusion concept.
+         * filter integration and to Spring WebFlux; the Spring MVC
+         * view-resolver integration decides decoration per resolved view and
+         * has no path-exclusion concept.
          */
         private List<String> exclusions = new ArrayList<>();
 

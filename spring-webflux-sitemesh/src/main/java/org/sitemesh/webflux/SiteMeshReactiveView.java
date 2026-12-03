@@ -20,15 +20,20 @@ import java.io.StringWriter;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.reactivestreams.Publisher;
 import org.sitemesh.content.Content;
+import org.springframework.core.ReactiveAdapter;
+import org.springframework.core.ReactiveAdapterRegistry;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.reactive.result.view.View;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -44,8 +49,12 @@ import reactor.core.publisher.Mono;
  *
  * <p>The page goes out undecorated when the render is not HTML (its content
  * type is not one of the resolver's decoratable media types, e.g. a
- * {@code text/event-stream} render of a Thymeleaf view), or when it sets an
- * error status and error pages are not decorated.</p>
+ * {@code text/event-stream} render of a Thymeleaf view), when the request path
+ * is {@linkplain SiteMeshReactiveViewResolver#setExcludedPaths excluded}, when
+ * it is one fragment of a {@code FragmentsRendering}, or when it sets an error
+ * status and error pages are not decorated. Every other HTML render is held in
+ * memory until it completes, so a streaming (chunked or data-driven) HTML view
+ * reaches the client only at the end; exclude its path to stream it.</p>
  */
 public class SiteMeshReactiveView implements View {
 
@@ -81,15 +90,50 @@ public class SiteMeshReactiveView implements View {
 
     @Override
     public Mono<Void> render(Map<String, ?> model, MediaType contentType, ServerWebExchange exchange) {
-        if (contentType != null && !resolver.isDecoratable(contentType)) {
+        if ((contentType != null && !resolver.isDecoratable(contentType))
+                || isFragmentRender(exchange) || resolver.isExcluded(exchange)) {
             return innerView.render(model, contentType, exchange);
         }
+        // The page and each decorator view render with this model, and a view
+        // subscribes to the model's async attributes when it renders. Cache them
+        // so a WebClient call or query behind one runs once, not once per view.
+        Map<String, Object> sharedModel = cacheAsyncAttributes(model);
         ServerHttpResponse response = exchange.getResponse();
         CapturingServerHttpResponse capture =
                 new CapturingServerHttpResponse(response, resolver.getInitialBufferSize());
         ServerWebExchange capturing = exchange.mutate().response(capture).build();
-        return innerView.render(model, contentType, capturing)
-                .then(Mono.defer(() -> finish(model, contentType, exchange, capture.getBody())));
+        return innerView.render(sharedModel, contentType, capturing)
+                .then(Mono.defer(() -> finish(sharedModel, contentType, exchange, capture.getBody())));
+    }
+
+    /**
+     * Whether this render is one fragment of a {@code FragmentsRendering}
+     * (several views rendered into one response, e.g. for htmx). Spring
+     * resolves each fragment's view by name, so it reaches SiteMesh, but a
+     * fragment is part of a page, not a page, and must not get the layout.
+     * Spring renders fragments into its own private response wrapper, which
+     * is how they are recognised.
+     */
+    private static boolean isFragmentRender(ServerWebExchange exchange) {
+        return FRAGMENT_RESPONSE_CLASS.equals(exchange.getResponse().getClass().getName());
+    }
+
+    private static final String FRAGMENT_RESPONSE_CLASS =
+            "org.springframework.web.reactive.result.view.ViewResolutionResultHandler$BodySavingResponse";
+
+    private static Map<String, Object> cacheAsyncAttributes(Map<String, ?> model) {
+        Map<String, Object> shared = new LinkedHashMap<>(model);
+        ReactiveAdapterRegistry registry = ReactiveAdapterRegistry.getSharedInstance();
+        for (Map.Entry<String, Object> entry : shared.entrySet()) {
+            Object value = entry.getValue();
+            ReactiveAdapter adapter = value != null ? registry.getAdapter(value.getClass()) : null;
+            if (adapter == null) {
+                continue;
+            }
+            Publisher<?> publisher = adapter.toPublisher(value);
+            entry.setValue(adapter.isMultiValue() ? Flux.from(publisher).cache() : Mono.from(publisher).cache());
+        }
+        return shared;
     }
 
     private Mono<Void> finish(Map<String, ?> model, MediaType requested, ServerWebExchange exchange, byte[] page) {

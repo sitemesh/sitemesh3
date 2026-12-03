@@ -16,6 +16,7 @@
 package org.sitemesh.webflux;
 
 import java.nio.charset.Charset;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -26,6 +27,7 @@ import java.util.Set;
 
 import org.sitemesh.DecoratorSelector;
 import org.sitemesh.SiteMeshContext;
+import org.sitemesh.config.PathMapper;
 import org.sitemesh.content.ContentProcessor;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.ClassPathResource;
@@ -76,6 +78,8 @@ public class SiteMeshReactiveViewResolver implements ViewResolver, Ordered {
     private Scheduler scheduler = Schedulers.boundedElastic();
     private int initialBufferSize = 8 * 1024;
     private int order = Ordered.HIGHEST_PRECEDENCE + 1;
+    private PathMapper<Boolean> excludedPaths = new PathMapper<>();
+    private Duration decoratorTimeout = Duration.ofSeconds(30);
 
     /**
      * @param delegate resolves the views to decorate, and decorator view names
@@ -146,8 +150,10 @@ public class SiteMeshReactiveViewResolver implements ViewResolver, Ordered {
      */
     protected SiteMeshReactiveContext createContext(ServerWebExchange exchange, Map<String, ?> model,
                                                     MediaType contentType, Charset charset) {
-        return new SiteMeshReactiveContext(exchange, model, contentType, charset,
+        SiteMeshReactiveContext context = new SiteMeshReactiveContext(exchange, model, contentType, charset,
                 contentProcessor, getDecoratorViewResolver(), staticLocations);
+        context.setDecoratorTimeout(decoratorTimeout);
+        return context;
     }
 
     /**
@@ -261,6 +267,48 @@ public class SiteMeshReactiveViewResolver implements ViewResolver, Ordered {
      */
     public void setInitialBufferSize(int initialBufferSize) {
         this.initialBufferSize = initialBufferSize;
+    }
+
+    /**
+     * Set request paths whose pages are never decorated, in the patterns
+     * {@link PathMapper} accepts (e.g. {@code /stream/*}). A decorated HTML
+     * page is held in memory until its render completes, so exclude any page
+     * that streams HTML.
+     *
+     * @param paths the excluded paths, matched against the path within the application
+     */
+    public void setExcludedPaths(Collection<String> paths) {
+        PathMapper<Boolean> mapper = new PathMapper<>();
+        for (String path : paths) {
+            mapper.put(path, Boolean.TRUE);
+        }
+        this.excludedPaths = mapper;
+    }
+
+    /**
+     * @param exchange the current exchange
+     * @return whether the request path is excluded from decoration
+     */
+    public boolean isExcluded(ServerWebExchange exchange) {
+        String path = exchange.getRequest().getPath().pathWithinApplication().value();
+        return excludedPaths.get(path) != null;
+    }
+
+    /**
+     * @return how long a decorator view may take to render
+     */
+    public Duration getDecoratorTimeout() {
+        return decoratorTimeout;
+    }
+
+    /**
+     * Set how long a decorator view may take to render before the request
+     * fails; a merge holds a scheduler thread while it waits. 30 seconds by default.
+     *
+     * @param decoratorTimeout the timeout
+     */
+    public void setDecoratorTimeout(Duration decoratorTimeout) {
+        this.decoratorTimeout = decoratorTimeout;
     }
 
     @Override

@@ -19,6 +19,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.Writer;
 import java.nio.charset.Charset;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -74,6 +75,7 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
     private final Charset charset;
     private final ViewResolver viewResolver;
     private final List<Resource> staticLocations;
+    private Duration decoratorTimeout = Duration.ofSeconds(30);
 
     /**
      * @param exchange the current exchange; decorators render against it, with their body captured
@@ -115,6 +117,13 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
     @Override
     public Object getRequestAttribute(String name) {
         return exchange.getAttribute(name);
+    }
+
+    /**
+     * @param decoratorTimeout how long a decorator view may take to resolve and render
+     */
+    public void setDecoratorTimeout(Duration decoratorTimeout) {
+        this.decoratorTimeout = decoratorTimeout;
     }
 
     /**
@@ -199,7 +208,8 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
                     + "': not a plain view name");
         }
         Locale locale = exchange.getLocaleContext().getLocale();
-        View view = viewResolver.resolveViewName(viewName, locale != null ? locale : Locale.getDefault()).block();
+        View view = viewResolver.resolveViewName(viewName, locale != null ? locale : Locale.getDefault())
+                .block(decoratorTimeout);
         if (view == null) {
             throw new FileNotFoundException("No view found for SiteMesh decorator '" + viewName + "'");
         }
@@ -208,7 +218,7 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
         }
         CapturingServerHttpResponse capture = new CapturingServerHttpResponse(exchange.getResponse(), getSizeHint());
         ServerWebExchange decoratorExchange = exchange.mutate().response(capture).build();
-        view.render(model, contentType, decoratorExchange).block();
+        view.render(model, contentType, decoratorExchange).block(decoratorTimeout);
         return new String(capture.getBody(), charset);
     }
 

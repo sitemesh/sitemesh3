@@ -65,7 +65,8 @@ public class SiteMeshReactiveAutoConfigurationTest {
         reactive.withPropertyValues(
                         "sitemesh.include-error-pages=false",
                         "sitemesh.view-resolver.decoratable-media-types=application/xhtml+xml",
-                        "spring.web.resources.static-locations=classpath:/public-site")
+                        "spring.web.resources.static-locations=classpath:/public-site",
+                        "sitemesh.decorator.exclusions=/stream/*")
                 .run(context -> {
                     SiteMeshReactiveViewResolver resolver = context.getBean(SiteMeshReactiveViewResolver.class);
                     assertThat(resolver.isIncludeErrorPages()).isFalse();
@@ -73,6 +74,12 @@ public class SiteMeshReactiveAutoConfigurationTest {
                     assertThat(resolver.isDecoratable(MediaType.APPLICATION_XHTML_XML)).isTrue();
                     assertThat(resolver.getStaticLocations()).extracting(Resource::getDescription)
                             .containsExactly(new ClassPathResource("public-site/").getDescription());
+                    assertThat(resolver.isExcluded(org.springframework.mock.web.server.MockServerWebExchange.from(
+                            org.springframework.mock.http.server.reactive.MockServerHttpRequest.get("/stream/news"))))
+                            .isTrue();
+                    assertThat(resolver.isExcluded(org.springframework.mock.web.server.MockServerWebExchange.from(
+                            org.springframework.mock.http.server.reactive.MockServerHttpRequest.get("/news"))))
+                            .isFalse();
                 });
     }
 

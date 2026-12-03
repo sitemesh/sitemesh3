@@ -55,7 +55,8 @@ public class GreetingController {
                            @RequestParam(name = "name", defaultValue = "World") String name,
                            Model model) {
         model.addAttribute("name", name);
-        // A reactive model attribute: WebFlux resolves it before the view renders.
+        // A reactive model attribute: the view subscribes to it when it renders, and
+        // SiteMesh shares that one result with the decorator, which renders later.
         model.addAttribute("date", Mono.delay(Duration.ofMillis(10)).map(tick -> new Date().toString()));
         return type.equals("ftl") ? "freemarker/greeting" : "greeting";
     }

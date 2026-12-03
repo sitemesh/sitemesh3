@@ -53,7 +53,7 @@ sitemesh:
     attribute:                    # request attribute to select decorators (switches to RequestAttributeDecoratorSelector)
     tagRuleBundles:               # extra TagRuleBundle classes, comma separated
     clearTagRuleBundles: false    # true drops the default bundles, leaving only tagRuleBundles (since 3.4.0)
-    exclusions: /assets/*         # paths never decorated (filter integration only)
+    exclusions: /assets/*         # paths never decorated (filter integration and WebFlux)
     mappings:
       - path: /admin/*
         decorator: admin.html
@@ -68,9 +68,9 @@ sitemesh:
 
 The two integrations parse pages with slightly different default rules: the view-resolver integration also installs `Sm2TagRuleBundle`, which exposes SiteMesh 2 style properties (`page.XXX` from `<content tag="XXX">` and `<parameter>` blocks, `<html>` attributes, and `frameset`). The filter integration does not; add `org.sitemesh.content.tagrules.html.Sm2TagRuleBundle` to `sitemesh.decorator.tagRuleBundles` if your decorators read those properties.
 
-Note: `sitemesh.decorator.exclusions` applies to the **filter integration only**. The view-resolver integration decides decoration per resolved view and has no path-exclusion concept — a view either resolves through a wrapped `ViewResolver` (and is decorated according to the meta tag / attribute / mappings) or it doesn't.
+Note: `sitemesh.decorator.exclusions` applies to the **filter integration** and to **WebFlux** (see below), not to the Spring MVC view-resolver integration. That integration decides decoration per resolved view and has no path-exclusion concept — a view either resolves through a wrapped `ViewResolver` (and is decorated according to the meta tag / attribute / mappings) or it doesn't.
 
-All `sitemesh.*` properties are bound through a typed `SiteMeshProperties` class, so the starter ships `spring-configuration-metadata.json` and IDEs auto-complete and document the keys. `sitemesh.integration`, `sitemesh.dispatchMode` and `sitemesh.viewResolver.wrapMode` are typed as enums: an unrecognized value fails application startup instead of silently falling back to the default (or, for `sitemesh.integration`, silently switching SiteMesh off).
+All `sitemesh.*` properties are bound through a typed `SiteMeshProperties` class, so the auto-configuration jar (`spring-boot-sitemesh-autoconfigure`, which both starters bring in) ships `spring-configuration-metadata.json` and IDEs auto-complete and document the keys. `sitemesh.integration`, `sitemesh.dispatchMode` and `sitemesh.viewResolver.wrapMode` are typed as enums: an unrecognized value fails application startup instead of silently falling back to the default (or, for `sitemesh.integration`, silently switching SiteMesh off).
 
 Frameworks that build on the starter (Grails' GSP layouts, for example) can gate their own configuration with `@ConditionalOnSiteMeshIntegration(Integration.VIEW_RESOLVER)` or `@ConditionalOnSiteMeshWrapMode(WrapMode.BEAN_INSTANCE)`, the conditions the starter itself uses. They bind the properties exactly as the starter does, so the framework and the starter always agree on which integration and wrap mode are active.
 
@@ -92,11 +92,12 @@ A `View` a handler method resolves manually and returns directly bypasses `Dispa
 
 `spring-boot-starter-sitemesh-webflux` (since 3.4.0) brings SiteMesh to Spring WebFlux applications. It registers a `SiteMeshDelegatingReactiveViewResolver` in front of every WebFlux `ViewResolver` bean, the reactive counterpart of the `delegate` wrap mode: the view that would have rendered without SiteMesh is the one decorated, and no resolver bean is replaced. Spring Boot's error views (`templates/error/5xx.html`, `templates/error/error.html`, ...) render through the same resolvers, so error pages are decorated too.
 
-WebFlux has only this integration: `sitemesh.integration=filter` switches SiteMesh off, and the servlet-only properties (`dispatchMode`, `filter.*`, `viewResolver.wrapMode`, `viewResolver.targetBeanName`, `decorator.exclusions`) have no effect. These properties apply as in Spring MVC:
+WebFlux has only this integration: `sitemesh.integration=filter` switches SiteMesh off, and the servlet-only properties (`dispatchMode`, `filter.*`, `viewResolver.wrapMode`, `viewResolver.targetBeanName`) have no effect. These properties apply as in Spring MVC:
 
 | Property | Default | Description |
 |----------|---------|-------------|
 | `sitemesh.decorator.*` | see above | Decorator selection: prefix, meta tag, request attribute (an exchange attribute here), default, mappings and tag rule bundles. |
+| `sitemesh.decorator.exclusions` | none | Request paths whose pages are never decorated, as in the filter integration. Use it for a page that streams HTML (see below). |
 | `sitemesh.includeErrorPages` | `true` | Whether pages with an error status (>= 400) are decorated. |
 | `sitemesh.viewResolver.decoratableMediaTypes` | `text/html, application/xhtml+xml` | Media types whose views and renders are decorated. A view supporting none of them (e.g. a JSON view) is not wrapped, and a render negotiated to another type (e.g. a Thymeleaf `text/event-stream` render) goes out untouched. |
 
@@ -107,7 +108,9 @@ Decorators are found the way the Spring MVC view-resolver integration finds them
 
 While a decorator renders, the page's `Content` and the `SiteMeshReactiveContext` are exchange attributes under `SiteMeshReactiveContext.CONTENT_KEY` and `CONTEXT_KEY`.
 
-**Threading.** The page renders exactly as it would without SiteMesh, but its body is held in memory and merged into its decorators once the render completes (SiteMesh needs the whole page to parse it). Rendering a decorator view blocks until it has written its output, so the merge runs on Reactor's bounded-elastic scheduler, never on a Netty event-loop thread. `SiteMeshReactiveViewResolver.setScheduler(...)` changes the scheduler, which must allow blocking. Streaming renders are not decorated: a page is only decorated once it is complete.
+**Buffering and threading.** The page renders exactly as it would without SiteMesh, but its body is held in memory and merged into its decorators once the render completes, since SiteMesh needs the whole page to parse it. A streaming HTML render (Thymeleaf's chunked or data-driven mode, for example) therefore reaches the client only when it ends; exclude its path with `sitemesh.decorator.exclusions` to stream it. Renders of other media types, such as `text/event-stream`, pass straight through, and so do the fragments of a `FragmentsRendering` (each fragment is part of a page, so it gets no layout).
+
+Rendering a decorator view blocks until it has written its output, so the merge runs on Reactor's bounded-elastic scheduler, never on a Netty event-loop thread. `SiteMeshReactiveViewResolver.setScheduler(...)` changes the scheduler, which must allow blocking, and `setDecoratorTimeout(...)` how long a decorator view may take (30 seconds by default) before the request fails. Async model attributes (a `Mono` or `Flux` in the model) are subscribed to once and shared by the page and its decorators, so a remote call behind one is not repeated.
 
 Without Spring Boot, register a `SiteMeshReactiveViewResolver` that wraps your view resolver (or a `SiteMeshDelegatingReactiveViewResolver` bean, which wraps every other `ViewResolver` bean) with `ViewResolverRegistry.viewResolver(...)` in a `WebFluxConfigurer`; it lives in `org.sitemesh:spring-webflux-sitemesh`. Set its static locations with `setStaticLocations(...)` (default `classpath:/static/`).
 
