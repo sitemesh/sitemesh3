@@ -17,7 +17,7 @@ Currently maintained versions:
 | Tomcat 8.x, 9.x | Tomcat 10.x, 11.x | Tomcat 11.x | Tomcat 11.x |
 |[3.1.x](https://github.com/sitemesh/sitemesh3/tree/3.1.x)|[3.2.x](https://github.com/sitemesh/sitemesh3/tree/3.2.x)|[3.3.0](https://github.com/sitemesh/sitemesh3/tree/3.3.0)| [Master Branch](https://github.com/sitemesh/sitemesh3)|
 |[Java Docs](https://sitemesh.github.io/sitemesh3/javadoc/3.1.x/)||||
-| [Download 3.1.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.1.1) | [Download 3.2.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.2.1)| [Download 3.3.0](https://github.com/sitemesh/sitemesh3/releases/tag/3.3.0)| [Download 3.4.0](https://github.com/sitemesh/sitemesh3/releases/tag/3.4.0)|
+| [Download 3.1.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.1.1) | [Download 3.2.1](https://github.com/sitemesh/sitemesh3/releases/tag/3.2.1)| [Download 3.3.0](https://github.com/sitemesh/sitemesh3/releases/tag/3.3.0)| [3.4.x Snapshots](https://central.sonatype.com/repository/maven-snapshots/org/sitemesh/)|
 
 [Website / Documentation (Built with Offline Generator)](https://sitemesh.github.io/sitemesh-website/)
 

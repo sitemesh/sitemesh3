@@ -5,7 +5,8 @@
 #
 # A release version (3.3.1, 3.3.1-RC1) replaces every org.sitemesh coordinate and Maven
 # <version> that is not a SNAPSHOT, plus the README's download link for the same 3.3 line
-# (the table links every maintained line). A SNAPSHOT version replaces only the SNAPSHOT ones.
+# (the table links every maintained line). A line with no release yet links its snapshots
+# as "[3.4.x Snapshots](...)"; its first release turns that into the download link. A SNAPSHOT version replaces only the SNAPSHOT ones.
 set -euo pipefail
 
 version=${1:?usage: $0 <version>}
@@ -29,6 +30,8 @@ VERSION="$version" perl -0777 -pi -e '
   unless ($want) {
     (my $line = $v) =~ s/^(\d+\.\d+)\..*/$1/;
     s{\[Download \Q$line\E\.[^\]]*\]\(https://github\.com/sitemesh/sitemesh3/releases/tag/\Q$line\E\.[^)]*\)}
+     {[Download $v](https://github.com/sitemesh/sitemesh3/releases/tag/$v)}g;
+    s{\[\Q$line\E\.x Snapshots\]\([^)]*\)}
      {[Download $v](https://github.com/sitemesh/sitemesh3/releases/tag/$v)}g;
   }
 ' "${files[@]}"
