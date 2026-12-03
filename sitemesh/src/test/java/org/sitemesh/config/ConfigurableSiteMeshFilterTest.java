@@ -20,6 +20,9 @@ import jakarta.servlet.Filter;
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import junit.framework.TestCase;
 import org.sitemesh.webapp.WebEnvironment;
 import org.w3c.dom.Element;
@@ -30,6 +33,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -224,7 +228,6 @@ public class ConfigurableSiteMeshFilterTest extends TestCase {
 
             webEnvironment.doGet("/content");
             assertEquals("Decorated: Hello world", webEnvironment.getBody());
-            assertTrue("the reload thread survives the failure", started.get(0).isAlive());
 
             rewrite(config, OTHER_CONFIG);
             awaitSetups(setups, 3);
@@ -339,5 +342,241 @@ public class ConfigurableSiteMeshFilterTest extends TestCase {
         } finally {
             config.delete();
         }
+    }
+
+    public void testRequestRunningDuringAReloadFinishesOnItsFilter() throws Exception {
+        final File config = File.createTempFile("sitemesh3", ".xml");
+        Files.writeString(config.toPath(), CONFIG);
+        final AtomicInteger setups = new AtomicInteger();
+        final CountDownLatch inServlet = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final WebEnvironment webEnvironment = new WebEnvironment.Builder()
+                .addFilter("/*", reloadingFilter(config, setups, 5))
+                .addServlet("/slow", new HttpServlet() {
+                    @Override
+                    protected void doGet(HttpServletRequest request, HttpServletResponse response)
+                            throws java.io.IOException {
+                        inServlet.countDown();
+                        try {
+                            release.await(10, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        response.setContentType("text/html");
+                        response.getWriter().write(CONTENT);
+                    }
+                })
+                .addStaticContent("/WEB-INF/decorators/my-decorator", "text/html", DECORATOR)
+                .addStaticContent("/WEB-INF/decorators/other-decorator", "text/html", OTHER_DECORATOR)
+                .create();
+        final AtomicInteger status = new AtomicInteger();
+        final String[] body = new String[1];
+        Thread request = new Thread(() -> {
+            try {
+                webEnvironment.doGet("/slow");
+                status.set(webEnvironment.getStatus());
+                body[0] = webEnvironment.getBody();
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        });
+        try {
+            request.start();
+            assertTrue(inServlet.await(10, TimeUnit.SECONDS));
+            rewrite(config, OTHER_CONFIG);
+            awaitSetups(setups, 2); // the request's filter has been swapped out and destroyed
+            release.countDown();
+            request.join(10_000);
+            assertEquals(200, status.get());
+            assertEquals("the request finishes on the filter it started in", "Decorated: Hello world", body[0]);
+        } finally {
+            release.countDown();
+            webEnvironment.stop();
+            config.delete();
+        }
+    }
+
+    public void testInitTwiceLeavesOneReloadThread() throws Exception {
+        final File config = File.createTempFile("sitemesh3", ".xml");
+        Files.writeString(config.toPath(), CONFIG);
+        List<Thread> before = reloadThreads();
+        ConfigurableSiteMeshFilter filter = reloadingFilter(config, new AtomicInteger(), 60_000);
+        FilterConfig filterConfig = filterConfig(fakeServletContext());
+        try {
+            filter.init(filterConfig);
+            filter.init(filterConfig);
+            List<Thread> started = reloadThreads();
+            started.removeAll(before);
+            assertEquals(1, started.size());
+        } finally {
+            filter.destroy();
+            config.delete();
+        }
+        List<Thread> left = reloadThreads();
+        left.removeAll(before);
+        assertTrue("destroy() stops the reload thread", left.isEmpty());
+    }
+
+    public void testNoReloadThreadForAConfigFileNotOnDisk() throws Exception {
+        List<Thread> before = reloadThreads();
+        // A packed WAR: no real path, so the file is read through the ServletContext.
+        ConfigurableSiteMeshFilter filter = new ConfigurableSiteMeshFilter();
+        try {
+            filter.init(filterConfig(fakeServletContext()));
+            List<Thread> started = reloadThreads();
+            started.removeAll(before);
+            assertTrue(started.isEmpty());
+        } finally {
+            filter.destroy();
+        }
+        ConfigurableSiteMeshFilter classpath = new ConfigurableSiteMeshFilter() {
+            @Override
+            protected String getConfigFileName() {
+                return "classpath:sitemesh3.xml";
+            }
+        };
+        try {
+            classpath.init(filterConfig(fakeServletContext()));
+            List<Thread> started = reloadThreads();
+            started.removeAll(before);
+            assertTrue(started.isEmpty());
+        } finally {
+            classpath.destroy();
+        }
+    }
+
+    public void testReloadAfterDestroyDoesNotDeploy() throws Exception {
+        final File config = File.createTempFile("sitemesh3", ".xml");
+        Files.writeString(config.toPath(), CONFIG);
+        final List<Filter> destroyed = new CopyOnWriteArrayList<Filter>();
+        ConfigurableSiteMeshFilter filter = new ConfigurableSiteMeshFilter() {
+            @Override
+            protected String getConfigFileName() {
+                return config.getAbsolutePath();
+            }
+
+            @Override
+            protected Filter setup() throws ServletException {
+                final Filter built = super.setup();
+                return new Filter() {
+                    public void init(FilterConfig filterConfig) throws ServletException {
+                        built.init(filterConfig);
+                    }
+
+                    public void doFilter(jakarta.servlet.ServletRequest request, jakarta.servlet.ServletResponse response,
+                                         jakarta.servlet.FilterChain chain) throws java.io.IOException, ServletException {
+                        built.doFilter(request, response, chain);
+                    }
+
+                    public void destroy() {
+                        destroyed.add(this);
+                    }
+                };
+            }
+
+            @Override
+            protected long getAutoReloadCheckInterval() {
+                return 60_000;
+            }
+        };
+        try {
+            filter.init(filterConfig(fakeServletContext()));
+            filter.destroy();
+            assertEquals(1, destroyed.size());
+            // A reload that was still running when destroy() gave up waiting for it.
+            rewrite(config, OTHER_CONFIG);
+            filter.reloadIfNecessary();
+            assertEquals("the reloaded filter is destroyed, not deployed", 2, destroyed.size());
+        } finally {
+            config.delete();
+        }
+    }
+
+    public void testRepeatedReloadFailureIsLoggedOnce() throws Exception {
+        final File config = File.createTempFile("sitemesh3", ".xml");
+        Files.writeString(config.toPath(), CONFIG);
+        final List<LogRecord> errors = new CopyOnWriteArrayList<LogRecord>();
+        final AtomicInteger checks = new AtomicInteger();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.SEVERE.intValue()) {
+                    errors.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger logger = Logger.getLogger(ConfigurableSiteMeshFilter.class.getName());
+        logger.addHandler(handler);
+        ConfigurableSiteMeshFilter filter = new ConfigurableSiteMeshFilter() {
+            @Override
+            protected String getConfigFileName() {
+                return config.getAbsolutePath();
+            }
+
+            @Override
+            protected boolean reloadRequired() {
+                if (checks.incrementAndGet() > 1) {
+                    // Fails before the config file is read, so on every check.
+                    throw new StackOverflowError("broken check");
+                }
+                return false;
+            }
+
+            @Override
+            protected long getAutoReloadCheckInterval() {
+                return 5;
+            }
+        };
+        try {
+            filter.init(filterConfig(fakeServletContext()));
+            await(() -> checks.get() >= 10);
+            assertTrue("checks go on after an Error", checks.get() >= 10);
+            assertEquals(1, errors.size());
+        } finally {
+            filter.destroy();
+            logger.removeHandler(handler);
+            config.delete();
+        }
+    }
+
+    /** A ServletContext with no real paths and no resources, as for a packed WAR without a config file. */
+    private ServletContext fakeServletContext() {
+        return (ServletContext) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {ServletContext.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getFilterRegistrations":
+                            return java.util.Collections.emptyMap();
+                        case "getInitParameterNames":
+                            return java.util.Collections.emptyEnumeration();
+                        default:
+                            return null;
+                    }
+                });
+    }
+
+    private FilterConfig filterConfig(final ServletContext servletContext) {
+        return (FilterConfig) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] {FilterConfig.class},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getServletContext":
+                            return servletContext;
+                        case "getFilterName":
+                            return "sitemesh";
+                        case "getInitParameterNames":
+                            return java.util.Collections.emptyEnumeration();
+                        default:
+                            return null;
+                    }
+                });
     }
 }

@@ -142,7 +142,8 @@ public abstract class ContentBufferingFilter implements Filter {
     }
 
     public void destroy() {
-        filterConfig = null;
+        // Keeps filterConfig: ConfigurableSiteMeshFilter destroys a filter when it swaps in a
+        // reloaded one, and requests that started in this filter still need it to finish.
     }
 
     /**

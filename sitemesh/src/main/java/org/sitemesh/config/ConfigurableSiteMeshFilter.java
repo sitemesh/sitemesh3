@@ -159,9 +159,11 @@ import java.util.logging.Logger;
  * <p><b><code>autoReload</code></b> (optional): Whether to reload the XML config file when it
  * changes: <code>true</code>, <code>yes</code> or <code>1</code>, or <code>false</code>.
  * Defaults to <code>true</code>. A background daemon thread checks the file once a second and,
- * when it has changed, rebuilds the filter; requests keep using the current filter meanwhile.
+ * when it has changed, builds a new filter and swaps it in; requests keep using the current
+ * filter until the swap, and requests already running finish on the filter they started with.
  * If the new configuration fails to load, the error is logged and the current filter stays in
- * place. The thread is stopped by {@link #destroy()}.</p>
+ * place. The thread is started only for a config file on disk (not for a <code>classpath:</code>
+ * file, or one inside a packed WAR), and is stopped by {@link #destroy()}.</p>
  *
  * <p>Where a <i>name</i> is used, this means the fully qualified class name, which must
  * have a default constructor.</p>
@@ -184,16 +186,26 @@ public class ConfigurableSiteMeshFilter implements Filter {
     private Map<String,String> configProperties;
     private boolean autoReload;
 
-    // Fields that may change during the lifecycle of the Filter (if enableReload==true).
-    // Modifications of these should be synchronized on configLock (below).
+    // Fields that may change during the lifecycle of the Filter (if autoReload==true).
+    // The filter is swapped, and destroyed, under configLock (below).
     private volatile Filter filter;
     private volatile long timestampOfXmlFileAtLastLoad;
+    // Whether the config file is one on disk that can change: set by loadConfigXml().
+    private volatile boolean configFileOnDisk;
 
     // Checks the config file for changes in the background when autoReload is on; null otherwise.
     private ScheduledExecutorService reloadChecker;
+    // The last reload failure logged, so that the same failure is not logged every interval.
+    // Only the reload thread uses it.
+    private String lastReloadFailure;
 
-    // See above.
+    // Guards the swap of filter and destroyed. Held only briefly: never while a filter is built,
+    // so that destroy() cannot be held up by a slow or stuck reload.
     private final Object configLock = new Object();
+    // Serializes the building of new filters (in init() and reloads).
+    private final Object reloadLock = new Object();
+    // Set by destroy(), so that a reload finishing after it does not deploy its filter. Guarded by configLock.
+    private boolean destroyed;
 
     /** Name of the init-param used to specify the XML config file location. */
     public static final String CONFIG_FILE_PARAM = "configFile";
@@ -211,19 +223,39 @@ public class ConfigurableSiteMeshFilter implements Filter {
     public static final long AUTO_RELOAD_CHECK_INTERVAL_DEFAULT = 1000;
 
     public void init(FilterConfig filterConfig) throws ServletException {
+        stopReloadChecker(); // in case init() is called again: don't leave the first thread running
         this.filterConfig = filterConfig;
         configProperties = getConfigProperties(filterConfig);
         autoReload = getAutoReload();
-        logger.config("Auto reloading " + (autoReload ? "enabled" : "disabled"));
-
         synchronized (configLock) {
+            destroyed = false;
+        }
+
+        synchronized (reloadLock) {
             deployNewFilter(setup());
         }
-        if (autoReload) {
+        if (shouldCheckForChanges()) {
+            logger.config("Auto reloading enabled");
             startReloadChecker();
+        } else {
+            logger.config(autoReload
+                    ? "Auto reloading enabled, but the config file is not a file on disk; not checking it for changes"
+                    : "Auto reloading disabled");
         }
 
         initialized = true;
+    }
+
+    /**
+     * Whether to start the background thread that checks the config file for changes. By default,
+     * when auto reloading is on and the config file is a file on disk: a {@code classpath:} file,
+     * or one read from a packed WAR, cannot change while the application runs. Override, for
+     * example, to watch for changes with a {@link #reloadRequired()} of your own.
+     *
+     * @return true to check for changes in the background.
+     */
+    protected boolean shouldCheckForChanges() {
+        return autoReload && configFileOnDisk;
     }
 
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain) throws IOException, ServletException {
@@ -235,10 +267,15 @@ public class ConfigurableSiteMeshFilter implements Filter {
 
     public void destroy() {
         stopReloadChecker();
+        Filter current;
         synchronized (configLock) {
-            if (filter != null) {
-                filter.destroy();
-            }
+            // A reload still running (stopReloadChecker() gives up waiting on a stuck one)
+            // destroys its own filter rather than deploying it; see deployNewFilter().
+            destroyed = true;
+            current = filter;
+        }
+        if (current != null) {
+            current.destroy();
         }
     }
 
@@ -265,14 +302,23 @@ public class ConfigurableSiteMeshFilter implements Filter {
     }
 
     /**
-     * Run by the reload checker. Never throws: an exception would cancel all further checks.
+     * Run by the reload checker. Never throws: anything thrown would cancel all further checks,
+     * without a word. A failure is logged once; it is logged again only if it changes, so a
+     * failure that repeats every interval does not flood the log.
      */
     private void checkForReload() {
         try {
             reloadIfNecessary();
-        } catch (Exception | LinkageError e) {
-            logger.log(Level.SEVERE, "Could not reload the SiteMesh configuration; still using the"
-                    + " previous one. Fix the config file to trigger another reload.", e);
+            lastReloadFailure = null;
+        } catch (Throwable e) {
+            String failure = e.toString();
+            if (failure.equals(lastReloadFailure)) {
+                logger.log(Level.FINE, "SiteMesh configuration reload failed again", e);
+            } else {
+                lastReloadFailure = failure;
+                logger.log(Level.SEVERE, "Could not reload the SiteMesh configuration; still using the"
+                        + " previous one.", e);
+            }
         }
     }
 
@@ -355,7 +401,8 @@ public class ConfigurableSiteMeshFilter implements Filter {
      * @return true if the config file has changed since it was last loaded.
      */
     protected boolean reloadRequired() {
-        return timestampOfXmlFileAtLastLoad != xmlConfigFile.lastModified();
+        File file = xmlConfigFile;
+        return file != null && timestampOfXmlFileAtLastLoad != file.lastModified();
     }
 
     /**
@@ -456,6 +503,10 @@ public class ConfigurableSiteMeshFilter implements Filter {
             // Tomcat's getRealPath() maps even an absolute file system path under the web-app
             // root, returning a path that does not exist rather than null.
             File absoluteFile = new File(configFilePath);
+            // A web-app path has a real path when the web-app is unpacked; with none (a packed WAR,
+            // or a classpath: file) the file is read through the ServletContext or class loader
+            // and cannot change, unless the path names an existing file on disk.
+            configFileOnDisk = xmlConfigFile != null || (absoluteFile.isAbsolute() && absoluteFile.exists());
             if (xmlConfigFile == null
                     || (!xmlConfigFile.canRead() && absoluteFile.isAbsolute() && absoluteFile.canRead())) {
                 xmlConfigFile = absoluteFile;
@@ -517,28 +568,35 @@ public class ConfigurableSiteMeshFilter implements Filter {
         if (!autoReload) {
             return;
         }
-        if (reloadRequired()) {
-            synchronized (configLock) { // Double check lock for performance (works in JDK5+, with volatile items).
-                if (reloadRequired()) {
-                    deployNewFilter(setup());
-                }
+        synchronized (reloadLock) {
+            if (reloadRequired()) {
+                deployNewFilter(setup());
             }
         }
     }
 
     /**
-     * Initialize and switch to a new underlying filter, destroying the old one (if any).
+     * Initialize and switch to a new underlying filter, destroying the old one (if any). Requests
+     * already running in the old filter finish there. If {@link #destroy()} has been called, the
+     * new filter is destroyed instead of being deployed.
      *
      * @param newFilter the filter to deploy. Must not be null.
      * @throws ServletException if newFilter is null or fails to initialize.
      */
     protected void deployNewFilter(Filter newFilter) throws ServletException {
-        Filter oldFilter = filter;
         if (newFilter == null) {
             throw new ServletException("Cannot deploy null filter");
         }
         newFilter.init(filterConfig);
-        filter = newFilter;
+        Filter oldFilter;
+        synchronized (configLock) {
+            if (destroyed) {
+                oldFilter = newFilter;
+            } else {
+                oldFilter = filter;
+                filter = newFilter;
+            }
+        }
         if (oldFilter != null) {
             oldFilter.destroy();
         }

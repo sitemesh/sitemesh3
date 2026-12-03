@@ -30,7 +30,11 @@ Decorator Mapping Support
 
 ## Reloading the config file
 
-`ConfigurableSiteMeshFilter` (and the `sitemesh-webfilter` filter built on it) reloads `sitemesh3.xml` when the file changes. The check runs on a background daemon thread named `sitemesh-config-reload-<filter name>`, once a second (override `getAutoReloadCheckInterval()` to change that); requests never wait for it, and keep using the current configuration until the new one is ready. If the changed file cannot be loaded (malformed XML, an unknown class), the error is logged at `SEVERE` and the previous configuration stays in use until the file changes again. The thread is started by the filter's `init()` and stopped by its `destroy()`, so it does not outlive the web application. Turn reloading off with the `autoReload` filter init-param (`false`); then no thread is started. Reloading only applies to a config file the container can map to a file on disk; one loaded from inside a `.war` or the class path is read once.
+`ConfigurableSiteMeshFilter` (and the `sitemesh-webfilter` filter built on it) reloads `sitemesh3.xml` when the file changes. The check runs on a background daemon thread named `sitemesh-config-reload-<filter name>`, once a second (override `getAutoReloadCheckInterval()` to change that). Requests never wait for it: they use the current configuration until the new one is ready, and a request already running when the new one is swapped in finishes with the one it started with. If the changed file cannot be loaded (malformed XML, an unknown class), the error is logged at `SEVERE` and the previous configuration stays in use until the file changes again; a failure that repeats on every check is logged once.
+
+The thread is started by the filter's `init()` and stopped by its `destroy()`, which waits up to 10 seconds for a reload in progress, then interrupts it; a reload that finishes after `destroy()` is discarded. Only a config file on disk is watched: for one read from inside a packed `.war` or from the class path (`classpath:`), which cannot change, no thread is started. Turn reloading off with the `autoReload` filter init-param (`false`); then no thread is started either.
+
+Before 3.4.0, requests checked the file themselves, on every request. A subclass that overrides `reloadRequired()` or `reloadIfNecessary()` now has them called on the reload thread, with no request in progress; override `shouldCheckForChanges()` to watch a config that is not a file on disk.
 
 # Spring Boot Starter Configuration
 
