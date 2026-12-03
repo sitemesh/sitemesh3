@@ -109,7 +109,7 @@ The jars are not modularized (they have no `module-info`), but from 3.4.0 each d
 | `spring-boot-starter-sitemesh` | `org.sitemesh.starter`    |
 | `spring-boot-starter-sitemesh-webflux` | `org.sitemesh.starter.webflux` |
 
-`sitemesh-webfilter`'s one class, `org.sitemesh.config.Sitemesh`, is in a package that `sitemesh` also contains, and the module system rejects two modules with the same package. So `sitemesh` and `sitemesh-webfilter` cannot both go on the module path; servlet containers load web applications from the class path, where this does not matter. To use `sitemesh` as a module, leave out `sitemesh-webfilter` and register `ConfigurableSiteMeshFilter` (or a subclass) yourself.
+`sitemesh-webfilter`'s filter class moved from `org.sitemesh.config.Sitemesh` to `org.sitemesh.webfilter.Sitemesh` in 3.4.0, so that no two jars share a package (the module system refuses that). Containers find it by its `@WebFilter` annotation, so nothing changes unless you named the old class yourself, e.g. in `web.xml`; use the new name there.
 
 ## Building:
 You can build each respective version by checking out that particular branch as follows:
