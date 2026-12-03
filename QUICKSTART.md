@@ -20,7 +20,7 @@ You can get up and running by [installing Gradle](https://gradle.org/install/) t
 ```gradle
 plugins {
     id 'war'
-    id "org.gretty" version "5.0.2"
+    id "org.gretty" version "5.1.0"
 }
 
 gretty {
