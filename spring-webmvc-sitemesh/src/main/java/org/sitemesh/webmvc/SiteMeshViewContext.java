@@ -15,6 +15,8 @@
  */
 package org.sitemesh.webmvc;
 
+import org.sitemesh.config.DecoratorViewNames;
+import org.springframework.web.servlet.SmartView;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Locale;
@@ -155,6 +157,12 @@ public class SiteMeshViewContext extends WebAppContext {
         // should use slash-prefixed paths (RequestDispatcher dispatch,
         // which honors DispatchMode) or an include-configured resolver.
         if (path != null && !path.startsWith("/")) {
+            // Resolve only plain view names: no resolver
+            // prefixes (redirect:, forward:) and template expressions.
+            if (!DecoratorViewNames.isSafe(path)) {
+                throw new ServletException("Refusing SiteMesh decorator name '" + path
+                        + "': not a plain view name");
+            }
             View view;
             try {
                 view = viewResolver.resolveViewName(path, locale);
@@ -162,6 +170,9 @@ public class SiteMeshViewContext extends WebAppContext {
                 throw e;
             } catch (Exception e) {
                 throw new ServletException("Failed to resolve decorator view: " + path, e);
+            }
+            if (view instanceof SmartView smartView && smartView.isRedirectView()) {
+                throw new ServletException("SiteMesh decorator '" + path + "' resolved to a redirect");
             }
             if (view != null) {
                 try {
