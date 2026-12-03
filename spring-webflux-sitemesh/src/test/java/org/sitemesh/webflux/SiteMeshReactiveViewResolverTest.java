@@ -211,8 +211,20 @@ public class SiteMeshReactiveViewResolverTest {
 
     @Test
     public void refusesDecoratorNamesThatAreNotPlainViewNames() {
-        for (String name : List.of("redirect:/elsewhere", "decorators/layout :: main", "__${x}__")) {
-            View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+        // Records the decorator names that reach the view resolver: none of these may.
+        final List<String> resolved = new java.util.concurrent.CopyOnWriteArrayList<>();
+        SiteMeshReactiveViewResolver guarded = new SiteMeshReactiveViewResolver(freeMarker, contentProcessor, selector) {
+            @Override
+            protected ViewResolver getDecoratorViewResolver() {
+                return (viewName, locale) -> {
+                    resolved.add(viewName);
+                    return freeMarker.resolveViewName(viewName, locale);
+                };
+            }
+        };
+        for (String name : List.of("redirect:/elsewhere", "decorators/layout :: main", "__${x}__",
+                "../templates/hello", "decorators/%2e%2e/hello")) {
+            View view = guarded.resolveViewName("hello", Locale.ENGLISH).block();
             try {
                 view.render(model("decorator", name), MediaType.TEXT_HTML, exchange()).block();
                 fail("expected " + name + " to be refused");
@@ -220,6 +232,7 @@ public class SiteMeshReactiveViewResolverTest {
                 assertTrue(name + ": " + e, hasCause(e, FileNotFoundException.class));
             }
         }
+        assertEquals("refused names never reach the view resolver", List.of(), resolved);
     }
 
     @Test
@@ -325,12 +338,51 @@ public class SiteMeshReactiveViewResolverTest {
     }
 
     @Test
+    public void asyncModelAttributesResolveAsTheyWouldWithoutSiteMesh() {
+        Map<String, Object> model = model("name", "Ann");
+        model.put("date", Mono.just("today"));
+        model.put("items", reactor.core.publisher.Flux.just("a", "b"));
+        model.put("missing", Mono.empty());
+
+        String body = render(resolver, "async", model);
+
+        assertTrue(body, body.contains("class=\"outer\""));
+        assertTrue("a Mono resolves to its value, a Flux to a list, an empty Mono to nothing: " + body,
+                body.contains("<p>today|a,b|absent</p>"));
+    }
+
+    @Test
+    public void cancellingTheRenderCancelsAsyncModelAttributes() throws Exception {
+        java.util.concurrent.CountDownLatch subscribed = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch cancelled = new java.util.concurrent.CountDownLatch(1);
+        Map<String, Object> model = model("name", "Ann");
+        model.put("date", Mono.never().doOnSubscribe(s -> subscribed.countDown()).doOnCancel(cancelled::countDown));
+
+        View view = resolver.resolveViewName("async", Locale.ENGLISH).block();
+        reactor.core.Disposable render = view.render(model, MediaType.TEXT_HTML, exchange()).subscribe();
+        assertTrue(subscribed.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        render.dispose(); // the client went away
+
+        assertTrue("the attribute's work is cancelled with the render",
+                cancelled.await(5, java.util.concurrent.TimeUnit.SECONDS));
+    }
+
+    @Test
     public void leavesExcludedPathsUndecorated() {
         resolver.setExcludedPaths(List.of("/hel*"));
 
         String body = render(resolver, "hello", model("decorator", "decorators/outer"));
 
         assertFalse(body, body.contains("class=\"outer\""));
+    }
+
+    @Test
+    public void matchesExcludedPathsDecoded() {
+        resolver.setExcludedPaths(List.of("/stream/*"));
+
+        assertTrue(resolver.isExcluded(MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET, java.net.URI.create("/str%65am/news")))));
+        assertTrue(resolver.isExcluded(MockServerWebExchange.from(MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET, java.net.URI.create("/stream;v=1/news")))));
+        assertFalse(resolver.isExcluded(MockServerWebExchange.from(MockServerHttpRequest.get("/news"))));
     }
 
     @Test

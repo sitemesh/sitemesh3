@@ -352,7 +352,7 @@ public class SiteMeshProperties {
         }
 
         /**
-         * The paths that are never decorated (filter integration only).
+         * The paths that are never decorated (filter integration and WebFlux).
          *
          * @return the excluded paths, empty by default
          */
@@ -361,7 +361,7 @@ public class SiteMeshProperties {
         }
 
         /**
-         * Sets the paths that are never decorated (filter integration only).
+         * Sets the paths that are never decorated (filter integration and WebFlux).
          *
          * @param exclusions the excluded paths
          */

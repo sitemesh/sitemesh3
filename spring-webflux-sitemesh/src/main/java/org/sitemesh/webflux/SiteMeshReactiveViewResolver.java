@@ -33,6 +33,7 @@ import org.springframework.core.Ordered;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.web.reactive.result.view.View;
 import org.springframework.web.reactive.result.view.ViewResolver;
 import org.springframework.web.server.ServerWebExchange;
@@ -275,7 +276,8 @@ public class SiteMeshReactiveViewResolver implements ViewResolver, Ordered {
      * page is held in memory until its render completes, so exclude any page
      * that streams HTML.
      *
-     * @param paths the excluded paths, matched against the path within the application
+     * @param paths the excluded paths, matched against the decoded path within
+     *              the application, without {@code ;} parameters
      */
     public void setExcludedPaths(Collection<String> paths) {
         PathMapper<Boolean> mapper = new PathMapper<>();
@@ -290,8 +292,12 @@ public class SiteMeshReactiveViewResolver implements ViewResolver, Ordered {
      * @return whether the request path is excluded from decoration
      */
     public boolean isExcluded(ServerWebExchange exchange) {
-        String path = exchange.getRequest().getPath().pathWithinApplication().value();
-        return excludedPaths.get(path) != null;
+        // Decoded, as the servlet filter matches it and as routing sees it: /str%65am is /stream.
+        StringBuilder path = new StringBuilder();
+        for (PathContainer.Element element : exchange.getRequest().getPath().pathWithinApplication().elements()) {
+            path.append(element instanceof PathContainer.PathSegment segment ? segment.valueToMatch() : element.value());
+        }
+        return excludedPaths.get(path.toString()) != null;
     }
 
     /**

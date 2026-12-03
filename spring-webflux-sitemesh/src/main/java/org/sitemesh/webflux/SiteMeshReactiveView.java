@@ -21,6 +21,7 @@ import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -32,7 +33,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.reactive.result.view.View;
+import org.springframework.web.reactive.result.view.ViewResolutionResultHandler;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -95,15 +98,19 @@ public class SiteMeshReactiveView implements View {
             return innerView.render(model, contentType, exchange);
         }
         // The page and each decorator view render with this model, and a view
-        // subscribes to the model's async attributes when it renders. Cache them
+        // subscribes to the model's async attributes when it renders. Replay them
         // so a WebClient call or query behind one runs once, not once per view.
-        Map<String, Object> sharedModel = cacheAsyncAttributes(model);
+        List<Disposable> connections = new CopyOnWriteArrayList<>();
+        Map<String, Object> sharedModel = shareAsyncAttributes(model, connections);
         ServerHttpResponse response = exchange.getResponse();
         CapturingServerHttpResponse capture =
                 new CapturingServerHttpResponse(response, resolver.getInitialBufferSize());
         ServerWebExchange capturing = exchange.mutate().response(capture).build();
         return innerView.render(sharedModel, contentType, capturing)
-                .then(Mono.defer(() -> finish(sharedModel, contentType, exchange, capture.getBody())));
+                .then(Mono.defer(() -> finish(sharedModel, contentType, exchange, capture.getBody())))
+                // Once the render ends (completed, failed or cancelled, e.g. by a client that went
+                // away), cancel any async attribute still running, as Spring would without SiteMesh.
+                .doFinally(signal -> connections.forEach(Disposable::dispose));
     }
 
     /**
@@ -111,17 +118,25 @@ public class SiteMeshReactiveView implements View {
      * (several views rendered into one response, e.g. for htmx). Spring
      * resolves each fragment's view by name, so it reaches SiteMesh, but a
      * fragment is part of a page, not a page, and must not get the layout.
-     * Spring renders fragments into its own private response wrapper, which
-     * is how they are recognised.
+     * Spring renders fragments into a private response wrapper nested in
+     * {@link ViewResolutionResultHandler} ({@code BodySavingResponse} in Spring
+     * 7.1), which is how they are recognised; any class nested there is
+     * matched, so that renaming the wrapper does not break this.
      */
     private static boolean isFragmentRender(ServerWebExchange exchange) {
-        return FRAGMENT_RESPONSE_CLASS.equals(exchange.getResponse().getClass().getName());
+        return exchange.getResponse().getClass().getName().startsWith(FRAGMENT_RESPONSE_PREFIX);
     }
 
-    private static final String FRAGMENT_RESPONSE_CLASS =
-            "org.springframework.web.reactive.result.view.ViewResolutionResultHandler$BodySavingResponse";
+    private static final String FRAGMENT_RESPONSE_PREFIX = ViewResolutionResultHandler.class.getName() + "$";
 
-    private static Map<String, Object> cacheAsyncAttributes(Map<String, ?> model) {
+    /**
+     * Replace each async attribute (a {@code Mono}, {@code Flux} or other
+     * reactive type) with one that subscribes to it once and replays its
+     * result to every view. The connection to each is added to
+     * {@code connections}, to cancel it when the render ends: unlike
+     * {@code cache()}, this lets a cancelled render cancel the work behind it.
+     */
+    private static Map<String, Object> shareAsyncAttributes(Map<String, ?> model, List<Disposable> connections) {
         Map<String, Object> shared = new LinkedHashMap<>(model);
         ReactiveAdapterRegistry registry = ReactiveAdapterRegistry.getSharedInstance();
         for (Map.Entry<String, Object> entry : shared.entrySet()) {
@@ -131,7 +146,8 @@ public class SiteMeshReactiveView implements View {
                 continue;
             }
             Publisher<?> publisher = adapter.toPublisher(value);
-            entry.setValue(adapter.isMultiValue() ? Flux.from(publisher).cache() : Mono.from(publisher).cache());
+            Flux<?> replay = Flux.from(publisher).replay().autoConnect(1, connections::add);
+            entry.setValue(adapter.isMultiValue() ? replay : Mono.from(replay));
         }
         return shared;
     }

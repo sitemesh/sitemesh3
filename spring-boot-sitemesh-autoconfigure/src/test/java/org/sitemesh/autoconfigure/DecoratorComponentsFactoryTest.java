@@ -122,7 +122,17 @@ public class DecoratorComponentsFactoryTest extends TestCase {
                 .withPropertyValues("sitemesh.integration=filter",
                         "sitemesh.decorator.clear-tag-rule-bundles=true",
                         "sitemesh.decorator.tag-rule-bundles=org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle")
-                .run(context -> assertNull(context.getStartupFailure()));
+                .run(context -> {
+                    assertNull(context.getStartupFailure());
+                    org.springframework.boot.web.servlet.FilterRegistrationBean<?> registration =
+                            context.getBean("sitemesh", org.springframework.boot.web.servlet.FilterRegistrationBean.class);
+                    org.sitemesh.content.tagrules.TagBasedContentProcessor processor =
+                            (org.sitemesh.content.tagrules.TagBasedContentProcessor)
+                                    ((org.sitemesh.webapp.SiteMeshFilter) registration.getFilter()).getContentProcessor();
+                    org.sitemesh.content.tagrules.TagRuleBundle[] bundles = processor.getTagRuleBundles();
+                    assertEquals("only the listed bundle, not the builder's defaults", 1, bundles.length);
+                    assertEquals(org.sitemesh.content.tagrules.html.CoreHtmlTagRuleBundle.class, bundles[0].getClass());
+                });
     }
 
     private org.sitemesh.content.Content process(String html) throws Exception {

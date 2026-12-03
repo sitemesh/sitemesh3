@@ -47,8 +47,9 @@ import org.sitemesh.content.tagrules.html.Sm2TagRuleBundle;
  *     {@link #createCustomTagRuleBundles()} into
  *     {@link org.sitemesh.builder.SiteMeshFilterBuilder}, whose built-in
  *     defaults do <em>not</em> include {@code Sm2TagRuleBundle}.</li>
- *     <li>{@code sitemesh.decorator.exclusions} is a filter-only concept and
- *     stays with the filter builder.</li>
+ *     <li>{@code sitemesh.decorator.exclusions} is not built here: the filter
+ *     integration hands it to the filter builder and WebFlux to its resolver;
+ *     the Spring MVC view-resolver integration has no path exclusions.</li>
  * </ul>
  */
 class DecoratorComponentsFactory {

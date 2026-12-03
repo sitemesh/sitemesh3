@@ -102,6 +102,5 @@ public class DispatchModeTest extends TestCase {
         assertFalse(DispatchMode.DETECT.useInclude("jetty/12.1.8"));
         assertFalse(DispatchMode.DETECT.useInclude("Eclipse GlassFish 7.0.0"));
         assertFalse(DispatchMode.DETECT.useInclude(null));
-        assertFalse(DispatchMode.DETECT.useInclude(null));
     }
 }
