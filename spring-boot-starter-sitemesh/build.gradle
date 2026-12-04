@@ -7,5 +7,5 @@ description = 'SiteMesh Spring Boot Starter'
 
 dependencies {
     api project(':sitemesh')
-    api 'org.springframework.boot:spring-boot-starter-web:2.7.16'
+    api 'org.springframework.boot:spring-boot-starter-web:2.7.18'
 }
