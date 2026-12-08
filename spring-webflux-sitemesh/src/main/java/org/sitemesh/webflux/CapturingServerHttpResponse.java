@@ -44,7 +44,11 @@ class CapturingServerHttpResponse extends ServerHttpResponseDecorator {
 
     @Override
     public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
-        return Flux.from(body).doOnNext(this::append).then();
+        // Buffers dropped on cancel or error, never reaching append(), are released too, as
+        // Spring's own responses do.
+        return Flux.from(body).doOnNext(this::append)
+                .doOnDiscard(DataBuffer.class, DataBufferUtils::release)
+                .then();
     }
 
     @Override
