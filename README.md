@@ -76,13 +76,13 @@ repositories {
 ```
 ```gradle
 dependencies {
-    runtimeOnly 'org.sitemesh:sitemesh-webfilter:3.3.1-SNAPSHOT'
+    runtimeOnly 'org.sitemesh:sitemesh-webfilter:3.3.2-SNAPSHOT'
 }
 ```
 or
 ```gradle
 dependencies {
-    runtimeOnly 'org.sitemesh:sitemesh:3.3.1-SNAPSHOT'
+    runtimeOnly 'org.sitemesh:sitemesh:3.3.2-SNAPSHOT'
 }
 ```
 
