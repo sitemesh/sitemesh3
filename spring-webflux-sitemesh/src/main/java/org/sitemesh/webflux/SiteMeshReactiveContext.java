@@ -32,6 +32,7 @@ import org.sitemesh.content.Content;
 import org.sitemesh.content.ContentProcessor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.web.reactive.resource.ResourceHandlerUtils;
 import org.springframework.web.reactive.result.view.View;
 import org.springframework.web.reactive.result.view.ViewResolver;
@@ -103,11 +104,28 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
     }
 
     /**
-     * @return the request path within the application, which decorator mappings match against
+     * @return the request path within the application, decoded and without {@code ;} parameters,
+     *         which decorator mappings match against
      */
     @Override
     public String getPath() {
-        return exchange.getRequest().getPath().pathWithinApplication().value();
+        return matchablePath(exchange);
+    }
+
+    /**
+     * The request path within the application, decoded and without {@code ;} parameters, as the
+     * servlet filter matches it and as routing sees it: {@code /adm%69n;v=1/x} is {@code /admin/x}.
+     * Decorator mappings and exclusions are both matched against it.
+     *
+     * @param exchange the current exchange
+     * @return the path to match
+     */
+    static String matchablePath(ServerWebExchange exchange) {
+        StringBuilder path = new StringBuilder();
+        for (PathContainer.Element element : exchange.getRequest().getPath().pathWithinApplication().elements()) {
+            path.append(element instanceof PathContainer.PathSegment segment ? segment.valueToMatch() : element.value());
+        }
+        return path.toString();
     }
 
     /**

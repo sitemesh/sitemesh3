@@ -405,6 +405,19 @@ public class SiteMeshReactiveViewResolverTest {
     }
 
     @Test
+    public void matchesDecoratorMappingsDecoded() {
+        selector.put("/admin/*", "decorators/outer");
+        for (String path : List.of("/admin/x", "/adm%69n/x", "/admin;v=1/x")) {
+            MockServerWebExchange exchange = MockServerWebExchange.from(
+                    MockServerHttpRequest.method(org.springframework.http.HttpMethod.GET, java.net.URI.create(path)));
+            View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+            view.render(model(), MediaType.TEXT_HTML, exchange).block();
+
+            assertTrue(path, exchange.getResponse().getBodyAsString().block().contains("class=\"outer\""));
+        }
+    }
+
+    @Test
     public void leavesTheFragmentsOfAFragmentsRenderingUndecorated() throws Exception {
         selector.put("/*", "decorators/outer");
         org.springframework.web.reactive.result.view.ViewResolutionResultHandler handler =
