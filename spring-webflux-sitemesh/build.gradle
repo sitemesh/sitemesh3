@@ -15,7 +15,7 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.springframework:spring-test:7.1.0'
-    testImplementation 'org.freemarker:freemarker:2.3.34'
+    testImplementation 'org.freemarker:freemarker:2.3.35'
     testImplementation 'org.springframework:spring-context-support:7.1.0'
     testImplementation 'io.projectreactor:reactor-test:3.9.0'
 }
