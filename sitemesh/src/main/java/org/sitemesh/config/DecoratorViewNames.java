@@ -54,8 +54,9 @@ public final class DecoratorViewNames {
      * under the decorator prefix.
      *
      * @param path a decorator path
-     * @return whether it is non-blank, and free of {@code ..} segments,
-     *         {@code %}, {@code ;}, backslashes and control characters
+     * @return whether it is non-blank, and free of {@code ..} segments
+     *         (in the part before any {@code ?}), {@code %}, {@code ;},
+     *         backslashes and control characters
      */
     public static boolean isSafePath(String path) {
         if (path == null || path.isBlank()) {
@@ -69,7 +70,10 @@ public final class DecoratorViewNames {
                 return false;
             }
         }
-        for (String segment : path.split("/")) {
+        // A dispatcher takes the query string off before it normalizes the path.
+        int query = path.indexOf('?');
+        String pathOnly = query >= 0 ? path.substring(0, query) : path;
+        for (String segment : pathOnly.split("/")) {
             if (segment.equals("..")) {
                 return false;
             }
