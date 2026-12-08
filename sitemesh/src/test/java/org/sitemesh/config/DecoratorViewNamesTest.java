@@ -35,14 +35,15 @@ public class DecoratorViewNamesTest extends TestCase {
 
     public void testAcceptsDecoratorPaths() {
         for (String path : new String[] {"/WEB-INF/decorators/main.jsp", "/decorators/main.html", "/layouts/__base",
-                "/decorators/./main.html", "/decorators/main.jsp?x=1"}) {
+                "/decorators/./main.html", "/decorators/main.jsp?x=1", "/decorators/main.jsp?x=../y"}) {
             assertTrue(path, DecoratorViewNames.isSafePath(path));
         }
     }
 
     public void testRefusesPathsThatLeaveTheirPrefix() {
         for (String path : new String[] {null, "", "/WEB-INF/decorators/../admin/report", "/decorators/..",
-                "/decorators/%2e%2e/admin", "/decorators/..;/admin", "/decorators\\..\\admin", "/a\nb"}) {
+                "/decorators/%2e%2e/admin", "/decorators/..;/admin", "/decorators\\..\\admin", "/a\nb",
+                "/decorators/..?x", "/decorators/..?", "/decorators/../?x"}) {
             assertFalse(String.valueOf(path), DecoratorViewNames.isSafePath(path));
         }
     }
