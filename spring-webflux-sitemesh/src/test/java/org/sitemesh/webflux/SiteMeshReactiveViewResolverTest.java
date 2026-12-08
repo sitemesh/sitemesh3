@@ -210,6 +210,25 @@ public class SiteMeshReactiveViewResolverTest {
     }
 
     @Test
+    public void refusesStaticDecoratorPathsAsTheServletIntegrationsDo() {
+        // The path check refuses these before Spring's own checks or the file lookup see them.
+        for (String path : List.of("/decorators\\static.html", "/decorators/../decorators/static.html",
+                "/decorators/static.html;x")) {
+            View view = resolver.resolveViewName("hello", Locale.ENGLISH).block();
+            try {
+                view.render(model("decorator", path), MediaType.TEXT_HTML, exchange()).block();
+                fail("expected " + path + " to be refused");
+            } catch (RuntimeException e) {
+                Throwable cause = e;
+                while (cause != null && !(cause instanceof FileNotFoundException)) {
+                    cause = cause.getCause();
+                }
+                assertTrue(path + ": " + e, cause != null && cause.getMessage().startsWith("Refusing"));
+            }
+        }
+    }
+
+    @Test
     public void refusesDecoratorNamesThatAreNotPlainViewNames() {
         // Records the decorator names that reach the view resolver: none of these may.
         final List<String> resolved = new java.util.concurrent.CopyOnWriteArrayList<>();
