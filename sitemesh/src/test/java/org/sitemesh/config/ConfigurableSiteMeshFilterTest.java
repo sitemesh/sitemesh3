@@ -174,15 +174,35 @@ public class ConfigurableSiteMeshFilterTest extends TestCase {
     public void testRequestsDoNotCheckForChanges() throws Exception {
         final File config = File.createTempFile("sitemesh3", ".xml");
         Files.writeString(config.toPath(), CONFIG);
-        final AtomicInteger setups = new AtomicInteger();
-        WebEnvironment webEnvironment = webEnvironment(reloadingFilter(config, setups, 60_000));
+        // The threads that checked the file for changes.
+        final List<String> checkers = new CopyOnWriteArrayList<String>();
+        WebEnvironment webEnvironment = webEnvironment(new ConfigurableSiteMeshFilter() {
+            @Override
+            protected String getConfigFileName() {
+                return config.getAbsolutePath();
+            }
+
+            @Override
+            protected boolean reloadRequired() {
+                checkers.add(Thread.currentThread().getName());
+                return super.reloadRequired();
+            }
+
+            @Override
+            protected long getAutoReloadCheckInterval() {
+                return 1;
+            }
+        });
         try {
-            assertTrue(config.delete());
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 20; i++) {
                 webEnvironment.doGet("/content");
                 assertEquals("Decorated: Hello world", webEnvironment.getBody());
             }
-            assertEquals("the change should not be seen until the interval has passed", 1, setups.get());
+            await(() -> !checkers.isEmpty());
+            assertFalse("the file should be checked", checkers.isEmpty());
+            for (String checker : checkers) {
+                assertTrue("checked on " + checker + ", not the reload thread", checker.startsWith(RELOAD_THREAD));
+            }
         } finally {
             webEnvironment.stop();
             config.delete();
@@ -254,7 +274,9 @@ public class ConfigurableSiteMeshFilterTest extends TestCase {
             assertTrue(thread.isDaemon());
 
             webEnvironment.stop(); // destroys the filter
-            assertFalse("destroy() should wait for the thread to end", thread.isAlive());
+            // destroy() waits for the checker's work to end; the thread itself exits just after.
+            thread.join(TimeUnit.SECONDS.toMillis(10));
+            assertFalse("the thread should end once the filter is destroyed", thread.isAlive());
 
             rewrite(config, OTHER_CONFIG);
             Thread.sleep(50);
@@ -265,21 +287,38 @@ public class ConfigurableSiteMeshFilterTest extends TestCase {
     }
 
     public void testNoReloadThreadWhenAutoReloadIsOff() throws Exception {
+        // A config file on disk, which would be watched if auto reloading were on.
+        final File config = File.createTempFile("sitemesh3", ".xml");
+        Files.writeString(config.toPath(), CONFIG);
         List<Thread> before = reloadThreads();
-        WebEnvironment webEnvironment = new WebEnvironment.Builder()
-                .addFilter("/*", new ConfigurableSiteMeshFilter() {
-                    @Override
-                    protected boolean getAutoReload() {
-                        return false;
-                    }
-                })
-                .create();
+        WebEnvironment webEnvironment = webEnvironment(new ConfigurableSiteMeshFilter() {
+            @Override
+            protected String getConfigFileName() {
+                return config.getAbsolutePath();
+            }
+
+            @Override
+            protected boolean getAutoReload() {
+                return false;
+            }
+
+            @Override
+            protected long getAutoReloadCheckInterval() {
+                return 5;
+            }
+        });
         try {
             List<Thread> started = reloadThreads();
             started.removeAll(before);
             assertTrue(started.isEmpty());
+
+            rewrite(config, OTHER_CONFIG);
+            Thread.sleep(50);
+            webEnvironment.doGet("/content");
+            assertEquals("the change is not loaded", "Decorated: Hello world", webEnvironment.getBody());
         } finally {
             webEnvironment.stop();
+            config.delete();
         }
     }
 
