@@ -176,8 +176,9 @@ public class SiteMeshReactiveContext extends BaseSiteMeshContext implements Requ
     protected String readStaticDecorator(String path) throws IOException {
         // Apply the checks Spring's own static resource handling applies: no
         // "..", no URL-like or encoded paths, and the resolved file must still be
-        // under its location (which also catches symbolic links out of it). The
-        // path must also pass the check the servlet integrations apply.
+        // under its location (compared as cleaned paths; a symbolic link inside a
+        // location is followed). The path must also pass the check the servlet
+        // integrations apply.
         if (!DecoratorViewNames.isSafePath(path)) {
             throw new FileNotFoundException("Refusing SiteMesh decorator path '" + path
                     + "': it may not contain '..' segments, '%', ';' or '\\'");
